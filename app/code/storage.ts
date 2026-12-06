@@ -144,12 +144,14 @@ export const STORAGE = {
    /**
     * Load application state from JSON string
     */
-   loadFromJson(json: string): void {
+   loadFromJson(json: string, frameIfUnpositioned = false): void {
       const raw: LoadedData = JSON.parse(json);
       const loaded = Array.isArray(raw.nodes) ? raw : migrateOldSave(raw);
       (window as any).app.renderingManager.clear(false);
 
+      let positioned = false;
       if (loaded.settings) {
+         positioned = true;
          const vp = (window as any).app.renderingManager.viewport;
          vp.x = loaded.settings.scrollX;
          vp.y = loaded.settings.scrollY;
@@ -187,7 +189,11 @@ export const STORAGE = {
          delete t.savedKm;
       });
       Train.allTrains = Train.allTrains.filter((t: any) => t.track != null);
+      railNetwork.joinCollinearEdges();
 
+      if (frameIfUnpositioned && !positioned) {
+         Application.getInstance().renderingManager?.frameContent();
+      }
       Application.getInstance().renderingManager?.notifyViewportChanged();
    },
 
@@ -246,7 +252,7 @@ export const STORAGE = {
             if (indexOfFirst > -1) {
                const loaded_version = parseFloat(x.substring(0, indexOfFirst));
                if (loaded_version >= STORAGE.MIN_STORAGE_VERSION) {
-                  STORAGE.loadFromJson(x.slice(indexOfFirst + 1));
+                  STORAGE.loadFromJson(x.slice(indexOfFirst + 1), true);
                } else {
                   console.error(`stored version ${loaded_version} too old`);
                }
@@ -375,7 +381,7 @@ export const STORAGE = {
                      return;
                   }
                   
-                  STORAGE.loadFromJson(json);
+                  STORAGE.loadFromJson(json, true);
                   resolve();
                } catch (err) {
                   ui.showErrorToast(err as Error);

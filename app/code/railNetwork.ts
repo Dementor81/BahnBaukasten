@@ -132,19 +132,17 @@ export class RailNetwork {
       for (let i = 0; i < points.length - 1; i++) {
          created.push(...this.#addSegment(points[i], points[i + 1]));
       }
-      return created;
+      this.joinCollinearEdges();
+      return created.filter((t) => this.#tracks.has(t.id));
    }
 
    removeTrack(track: Track): void {
-      for (const signal of [...track.signals]) Signal.removeSignal(signal);
-      this.#unlink(track, track.nodeA);
-      this.#unlink(track, track.nodeB);
-      this.#tracks.delete(track.id);
-      ArrayUtils.remove(Track.allTracks, track);
-      this.#dropIfOrphan(track.nodeA);
-      this.#dropIfOrphan(track.nodeB);
-      if (this.#nodes.has(track.nodeA.id)) this.refreshNode(track.nodeA);
-      if (this.#nodes.has(track.nodeB.id)) this.refreshNode(track.nodeB);
+      this.removeTracks([track]);
+   }
+
+   removeTracks(tracks: Track[]): void {
+      for (const track of tracks) this.#deleteEdge(track);
+      this.joinCollinearEdges();
    }
 
    splitEdge(track: Track, point: Point): [Track, Track] | null {
@@ -194,6 +192,7 @@ export class RailNetwork {
       const next = this.getOrCreateNode(point);
       if (next === node) return;
       this.#retargetEnd(track, end, next);
+      this.joinCollinearEdges();
    }
 
    moveNode(node: Node, point: Point): void {
@@ -201,20 +200,21 @@ export class RailNetwork {
       const dest = this.nodeAt(point);
       if (dest && dest !== node) {
          this.#mergeNodes(node, dest);
-         return;
+      } else {
+         const incident = [...this.edgesAt(node)];
+         const oldLengths = incident.map((t) => t.length);
+         this.#byPoint.delete(pointKey(node.location));
+         node.location.x = point.x;
+         node.location.y = point.y;
+         this.#byPoint.set(pointKey(node.location), node);
+         for (let i = 0; i < incident.length; i++) {
+            this.#afterGeometryChange(incident[i], node, oldLengths[i]);
+         }
+         const remaining = new Set<Node>([node]);
+         for (const t of this.edgesAt(node)) remaining.add(t.otherNode(node));
+         for (const n of remaining) this.refreshNode(n);
       }
-      const incident = [...this.edgesAt(node)];
-      const oldLengths = incident.map((t) => t.length);
-      this.#byPoint.delete(pointKey(node.location));
-      node.location.x = point.x;
-      node.location.y = point.y;
-      this.#byPoint.set(pointKey(node.location), node);
-      for (let i = 0; i < incident.length; i++) {
-         this.#afterGeometryChange(incident[i], node, oldLengths[i]);
-      }
-      const remaining = new Set<Node>([node]);
-      for (const t of this.edgesAt(node)) remaining.add(t.otherNode(node));
-      for (const n of remaining) this.refreshNode(n);
+      this.joinCollinearEdges();
    }
 
    connectionAt(track: Track, node: Node): Switch | Track | null {
@@ -315,6 +315,81 @@ export class RailNetwork {
       if (list) ArrayUtils.remove(list, track);
    }
 
+   #deleteEdge(track: Track): void {
+      if (!this.#tracks.has(track.id)) return;
+      for (const signal of [...track.signals]) Signal.removeSignal(signal);
+      this.#unlink(track, track.nodeA);
+      this.#unlink(track, track.nodeB);
+      this.#tracks.delete(track.id);
+      ArrayUtils.remove(Track.allTracks, track);
+      this.#dropIfOrphan(track.nodeA);
+      this.#dropIfOrphan(track.nodeB);
+      if (this.#nodes.has(track.nodeA.id)) this.refreshNode(track.nodeA);
+      if (this.#nodes.has(track.nodeB.id)) this.refreshNode(track.nodeB);
+   }
+
+   /** Joins every degree-2 node whose two edges form one straight line. */
+   joinCollinearEdges(): void {
+      let merged = true;
+      while (merged) {
+         merged = false;
+         for (const node of [...this.#nodes.values()]) {
+            if (!this.#joinThrough(node)) continue;
+            merged = true;
+            break;
+         }
+      }
+   }
+
+   #joinThrough(node: Node): boolean {
+      const edges = this.edgesAt(node);
+      if (edges.length !== 2) return false;
+      const e1 = edges[0];
+      const e2 = edges[1];
+      const o1 = e1.otherNode(node);
+      const o2 = e2.otherNode(node);
+      const v1x = o1.x - node.x;
+      const v1y = o1.y - node.y;
+      const v2x = o2.x - node.x;
+      const v2y = o2.y - node.y;
+      if (v1x * v2y !== v1y * v2x) return false;
+      if (v1x * v2x + v1y * v2y >= 0) return false;
+
+      const early = nodeIsBefore(o1, o2) ? o1 : o2;
+      const keep = e1.otherNode(node) === early ? e1 : e2;
+      const drop = keep === e1 ? e2 : e1;
+      this.#ensureOrder(keep);
+      this.#ensureOrder(drop);
+      const cut = keep.length;
+
+      for (const signal of [...drop.signals]) {
+         const km = signal._positioning.km + cut;
+         const above = signal._positioning.above;
+         const flipped = signal._positioning.flipped;
+         drop.removeSignal(signal);
+         keep.AddSignal(signal, km, above, flipped);
+      }
+      this.#rehomeKm(drop, (km) => ({ track: keep, km: km + cut }));
+
+      const far = drop.nodeB;
+      this.#unlink(keep, node);
+      keep.nodeB = far;
+      keep.bumperB = drop.bumperB;
+      this.#link(keep, far);
+      keep.resetCache();
+
+      this.#unlink(drop, drop.nodeA);
+      this.#unlink(drop, drop.nodeB);
+      this.#tracks.delete(drop.id);
+      ArrayUtils.remove(Track.allTracks, drop);
+      this.#remapSelected(drop.id, keep.id, null);
+      this.#mapKm(keep, (km) => km);
+      this.#dropIfOrphan(node);
+      this.refreshNode(keep.nodeA);
+      if (this.#nodes.has(far.id)) this.refreshNode(far);
+      return true;
+   }
+
    #dropIfOrphan(node: Node): void {
       if (this.degree(node) > 0) return;
       if (node.switchView) ArrayUtils.remove(Switch.allSwitches, node.switchView);
@@ -333,7 +408,7 @@ export class RailNetwork {
       this.#link(track, next);
       track.resetCache();
       if (track.length === 0 || track.nodeA === track.nodeB) {
-         this.removeTrack(track);
+         this.#deleteEdge(track);
          this.#dropIfOrphan(prev);
          return;
       }
@@ -347,7 +422,7 @@ export class RailNetwork {
    #afterGeometryChange(track: Track, moved: Node, oldLength: number): void {
       track.resetCache();
       if (track.length === 0) {
-         this.removeTrack(track);
+         this.#deleteEdge(track);
          return;
       }
       const delta = track.nodeA === moved ? track.length - oldLength : 0;
@@ -372,7 +447,7 @@ export class RailNetwork {
       for (const track of [...this.edgesAt(from)]) {
          const other = track.otherNode(from);
          if (other === to || this.edgeBetween(to, other)) {
-            this.removeTrack(track);
+            this.#deleteEdge(track);
             continue;
          }
          const end = track.nodeA === from ? "start" : "end";

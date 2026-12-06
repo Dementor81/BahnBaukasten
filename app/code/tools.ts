@@ -155,17 +155,14 @@ export const geometry = {
     * Checks if a target point lies on the line segment defined by two points.
     */
    pointOnLine(point1: IPoint, point2: IPoint, targetPoint: IPoint): boolean {
-      // Extract coordinates from the objects
-      const x1 = point1.x, y1 = point1.y;
-      const x2 = point2.x, y2 = point2.y;
-      const px = targetPoint.x, py = targetPoint.y;
-
-      // Calculate parameters for the parametric equations
-      const tX = px == x1 && x1 == x2 ? 0 : (px - x1) / (x2 - x1);
-      const tY = py == y1 && y1 == y2 ? 0 : (py - y1) / (y2 - y1);
-
-      // Check if the point is on the line (within the segment boundaries)
-      return tX >= 0 && tX <= 1 && tY >= 0 && tY <= 1;
+      const dx = point2.x - point1.x;
+      const dy = point2.y - point1.y;
+      const px = targetPoint.x - point1.x;
+      const py = targetPoint.y - point1.y;
+      if (px * dy !== py * dx) return false;
+      if (dx === 0 && dy === 0) return px === 0 && py === 0;
+      const t = Math.abs(dx) >= Math.abs(dy) ? px / dx : py / dy;
+      return t >= 0 && t <= 1;
    },
 
    areSegmentsOverlapping2D(p1: IPoint, p2: IPoint, p3: IPoint, p4: IPoint): boolean {

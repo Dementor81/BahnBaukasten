@@ -250,8 +250,8 @@ export class Application {
       if (this.planLocked) return;
       if (this.selection.object) {
          if (this.selection.type == "Track") {
-            const removedTracks = [].concat(this.selection.object);
-            removedTracks.forEach((t: any) => railNetwork.removeTrack(t));
+            const removedTracks = [].concat(this.selection.object) as Track[];
+            railNetwork.removeTracks(removedTracks);
             for (const track of removedTracks) {
                const trainsOnTrack = Train.allTrains.filter((train: any) => train.track === track);
                for (const train of trainsOnTrack) {

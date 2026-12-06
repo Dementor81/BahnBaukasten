@@ -4,6 +4,7 @@
 import { CONFIG, COLORS, CONTAINERS, INPUT } from '../config.ts';
 import { STORAGE } from '../storage.ts';
 import { Train } from '../train.ts';
+import { Track } from '../track.ts';
 import { Signal } from '../signal.ts';
 import { railNetwork } from '../railNetwork.ts';
 import { GenericObject } from '../generic_object.ts';
@@ -373,6 +374,46 @@ export class RenderingManager {
       vp.x = 0;
       vp.y = 0;
       this.#commitViewportChange();
+   }
+
+   /** Fit tracks and objects into the visible view. Used when a save has no stored viewport. */
+   frameContent(): void {
+      const viewport = this.#viewport;
+      const viewW = this.#pixiApp?.renderer.width ?? this.#canvas?.clientWidth ?? 0;
+      const viewH = this.#pixiApp?.renderer.height ?? this.#canvas?.clientHeight ?? 0;
+      if (!viewport || viewW <= 0 || viewH <= 0) return;
+
+      const points: PointXY[] = [];
+      for (const track of Track.allTracks) points.push(track.start, track.end);
+      for (const object of GenericObject.all_objects) {
+         const pos = object.pos();
+         const size = object.size();
+         points.push(pos, { x: pos.x + size.width, y: pos.y + size.height });
+      }
+      if (points.length === 0) return;
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const point of points) {
+         minX = Math.min(minX, point.x);
+         minY = Math.min(minY, point.y);
+         maxX = Math.max(maxX, point.x);
+         maxY = Math.max(maxY, point.y);
+      }
+
+      const pad = CONFIG.GRID_SIZE * 2;
+      const worldW = Math.max(maxX - minX, CONFIG.GRID_SIZE) + pad * 2;
+      const worldH = Math.max(maxY - minY, CONFIG.GRID_SIZE) + pad * 2;
+      const scale = Math.min(
+         Math.max(CONFIG.MIN_SCALE, Math.min(viewW / worldW, viewH / worldH, 1)),
+         CONFIG.MAX_SCALE
+      );
+
+      viewport.scale.set(scale);
+      viewport.x = viewW / 2 - ((minX + maxX) / 2) * scale;
+      viewport.y = viewH / 2 - ((minY + maxY) / 2) * scale;
    }
 
    #commitViewportChange(): void {
