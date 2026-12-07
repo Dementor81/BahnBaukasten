@@ -19,6 +19,7 @@ import { StartScreen } from "../ui/StartScreen.ts";
 import { ViewportHud } from "../ui/ViewportHud.ts";
 import { RenderStatsPanel } from "../ui/RenderStatsPanel.ts";
 import { NewObjectMenu } from "../ui/NewObjectMenu.ts";
+import { showWhatsNew } from "../ui/WhatsNew.ts";
 
 // ============================================================================
 // Type Definitions
@@ -88,6 +89,7 @@ export class UIManager {
       this.#viewportHud.mount();
       this.#renderStatsPanel.mount();
       this.#newObjectMenu.mount();
+      showWhatsNew();
    }
 
    #formatUpdated(isoDate: string): string {

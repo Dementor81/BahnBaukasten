@@ -1,0 +1,6 @@
+[
+  {
+    "version": "0.7",
+    "notes": ["Bug beim Bau von gleisen behoben, der zu merkwürdigen Artefakten führte"]
+  }
+]

@@ -26,6 +26,7 @@ interface SavedSettings {
 
 interface UserPrefs {
    darkMode?: boolean;
+   lastSeenVersion?: string;
 }
 
 interface LoadedData {
@@ -68,6 +69,25 @@ export const STORAGE = {
    setDarkMode(enabled: boolean): void {
       const prefs = STORAGE.getPrefs();
       prefs.darkMode = enabled;
+      localStorage.setItem(STORAGE.PREFS_IDENT, JSON.stringify(prefs));
+   },
+
+   getLastSeenVersion(): string | null {
+      const version = STORAGE.getPrefs().lastSeenVersion;
+      return typeof version === "string" ? version : null;
+   },
+
+   setLastSeenVersion(version: string): void {
+      let prefs: UserPrefs = {};
+      const raw = localStorage.getItem(STORAGE.PREFS_IDENT);
+      if (raw) {
+         try {
+            prefs = JSON.parse(raw) as UserPrefs;
+         } catch {
+            return;
+         }
+      }
+      prefs.lastSeenVersion = version;
       localStorage.setItem(STORAGE.PREFS_IDENT, JSON.stringify(prefs));
    },
 
