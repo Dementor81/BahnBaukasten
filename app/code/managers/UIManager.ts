@@ -225,6 +225,7 @@ export class UIManager {
                this.#app.signalTemplates.hv_hp,
                this.#app.signalTemplates.ks,
                this.#app.signalTemplates.form_hp,
+               this.#app.signalTemplates.form_ls,
                this.#app.signalTemplates.ls
             ) as any,
             true

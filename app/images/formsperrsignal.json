@@ -1,0 +1,13 @@
+[ 
+{"signal":"mast","sourceRect":{"x":2,"y":2,"width":14,"height":290},"pos":
+        {"left":45,"top":100}
+    },
+
+{"signal":"kasten","sourceRect":{"x":2,"y":296,"width":104,"height":104},"pos":
+        {"left":0,"top":0}
+    },
+
+{"signal":"balken","sourceRect":{"x":20,"y":2,"width":90,"height":34},"pos":
+        {"left":7,"top":35}
+    }
+]

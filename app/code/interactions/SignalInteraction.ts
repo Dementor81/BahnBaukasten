@@ -2,6 +2,7 @@
 
 import type { Container, FederatedPointerEvent } from "pixi.js";
 import { Application } from "../application.ts";
+import { Signal } from "../signal.ts";
 import { Point } from "../tools.ts";
 import { PointerInteractionAttachment } from "./attachPointerInteraction.ts";
 import { ElementInteraction } from "./ElementInteraction.ts";
@@ -35,7 +36,24 @@ export class SignalInteraction extends ElementInteraction {
       this.#drag.update(local, e.altKey);
    }
 
-   protected override onDragEnd(): void {
+   protected override onDragEnd(_local: Point, e: FederatedPointerEvent): void {
+      const copy = e.ctrlKey || e.metaKey;
+      const origin = this.signal._positioning;
+      if (copy && origin?.track) {
+         if (this.#drag.hitTrack) {
+            origin.track.AddSignal(Signal.duplicate(this.signal), origin.km, origin.above, origin.flipped);
+         } else {
+            const app = Application.getInstance();
+            const rm = app.renderingManager!;
+            this.#drag.clearPositionLine();
+            rm.containers.overlay.removeChild(this.container);
+            origin.track.AddSignal(this.signal, origin.km, origin.above, origin.flipped);
+            rm.containers.signals.addChild(this.container);
+            app.alignSignalContainerWithTrack(this.container, origin);
+            rm.renderer.updateSelection();
+            return;
+         }
+      }
       SignalDragCommitter.commit(this.signal, this.container, this.#drag);
    }
 

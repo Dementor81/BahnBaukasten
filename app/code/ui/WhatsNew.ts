@@ -87,8 +87,17 @@ function mountToast(entries: ChangelogEntry[]): void {
    container.append(toastEl);
    document.body.append(container);
 
-   toastEl.addEventListener("hidden.bs.toast", () => container.remove());
-   new Toast(toastEl, { autohide: true, delay: 10000 }).show();
+   const toast = new Toast(toastEl, { autohide: false });
+   const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && toastEl.contains(event.target)) return;
+      toast.hide();
+   };
+   document.addEventListener("pointerdown", onPointerDown, true);
+   toastEl.addEventListener("hidden.bs.toast", () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      container.remove();
+   });
+   toast.show();
 }
 
 export function showWhatsNew(): void {

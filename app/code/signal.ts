@@ -2,7 +2,7 @@
 
 // ES6 Module imports
 import { ArrayUtils } from './utils.ts';
-import { findFieldNameForObject } from './tools.ts';
+import { clone, findFieldNameForObject } from './tools.ts';
 import { DIRECTION } from './config.ts';
 import { Application } from './application.ts';
 import { SignalRenderer } from './rendering/signalRenderer.ts';
@@ -63,6 +63,14 @@ export class Signal {
       };
       Signal.allSignals.add(this);
       if (template.initialSignalStellung) template.initialSignalStellung.forEach((i: any) => this.setSignalAspect(i, true, false));
+   }
+
+   static duplicate(source: Signal): Signal {
+      const copy = new Signal(source._template!);
+      copy._signalStellung = clone(source._signalStellung);
+      // Constructor applied the template's initial aspects and queued their animations.
+      copy._aspectAnimations.clear();
+      return copy;
    }
 
    get title() {

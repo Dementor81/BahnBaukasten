@@ -11,8 +11,8 @@
 
 export const CONFIG = {
     // Application metadata
-    VERSION: "0.7",
-    UPDATED: "2026-11-08",
+    VERSION: "0.8",
+    UPDATED: "2026-12-07",
     
     // Default settings
     DEFAULT_SIMPLIFIED_VIEW: true,

@@ -41,6 +41,11 @@ export class TrackEndpointInteraction implements PointerInteraction {
 
    onUp(_local: Point, _e: FederatedPointerEvent): void {
       const rm = Application.getInstance().renderingManager!;
+      // Split edges under the placed segment and derive a switch, same as drawing.
+      const track =
+         railNetwork.getTrack(this.track.id) ??
+         railNetwork.edgesAt(this.endpoint === "start" ? this.track.nodeA : this.track.nodeB)[0];
+      if (track) railNetwork.addPath([Point.fromPoint(track.start), Point.fromPoint(track.end)]);
       rm.renderer.reDrawEverything(true);
       rm.update();
       EditorCommitter.commit();

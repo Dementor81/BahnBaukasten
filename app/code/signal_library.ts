@@ -12,6 +12,7 @@ import formVrDefinition from './signal-definitions/form_vr.json';
 import simpleSignDefinitions from './signal-definitions/simple-signs.json';
 import crossingStreetLightDefinition from './signal-definitions/crossing_street_light.json';
 import bueDefinition from './signal-definitions/bue.json';
+import formLsDefinition from './signal-definitions/form_ls.json';
 
 /**
  * All signal configuration definitions keyed exactly like the runtime template registry.
@@ -26,6 +27,7 @@ export const signalDefinitions: Record<string, SignalTemplateDefinition> = (() =
       ls: lsDefinition as unknown as SignalTemplateDefinition,
       form_hp: formHpDefinition as unknown as SignalTemplateDefinition,
       form_vr: formVrDefinition as unknown as SignalTemplateDefinition,
+      form_ls: formLsDefinition as unknown as SignalTemplateDefinition,
    };
    (simpleSignDefinitions as SignalTemplateDefinition[]).forEach((definition) => {
       defs[definition.id === "zusatz" ? "zusatzSignal" : definition.id] = definition;
@@ -49,6 +51,7 @@ export function initSignals(signalTemplatesRef: Record<string, any>) {
    registerSignalTemplate(signalTemplates, "ls", signalDefinitions.ls);
    registerSignalTemplate(signalTemplates, "form_hp", signalDefinitions.form_hp);
    registerSignalTemplate(signalTemplates, "form_vr", signalDefinitions.form_vr);
+   registerSignalTemplate(signalTemplates, "form_ls", signalDefinitions.form_ls);
 
    (simpleSignDefinitions as SignalTemplateDefinition[]).forEach((definition) => {
       const key = definition.id === "zusatz" ? "zusatzSignal" : definition.id;
