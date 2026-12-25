@@ -270,70 +270,86 @@ export class Train {
       STORAGE.save();
    }
 
-   static moveTrain(train: Train, movementX: number): void {
+   /**
+    * Resolves a target position on a track, carrying the overshoot across consecutive
+    * tracks until it lands on a valid segment. Returns null if the position cannot be
+    * placed (dead end / no continuation), so the caller can abort instead of writing an
+    * out-of-range km (which would throw "Km exceeds track length").
+    */
+   static #resolvePosition(track: Track, pos: number): { track: Track; pos: number } | null {
+      let current = track;
+      let km = pos;
+      let guard = 0;
+      while (km < 0 || km > current.length) {
+         // Safety valve for pathological layouts (e.g. cycles): give up instead of looping forever.
+         if (++guard > 64) return null;
+         const forward = km > current.length;
+         const next = railNetwork.nextTrack(current, forward ? current.nodeB : current.nodeA);
+         if (!next) return null;
+         km = forward ? km - current.length : next.length + km;
+         current = next;
+      }
+      return { track: current, pos: km };
+   }
+
+   /**
+    * Computes where every car of the train would end up for a given movement, without
+    * mutating any state. Returns null if the move is not possible (a car would run off the
+    * end of a track with no continuation, or the track is vertical and horizontal movement
+    * is undefined). Planning first lets moveTrain commit atomically or not at all.
+    */
+   static #computeMovePlan(train: Train, movementX: number): { car: Train; track: Track; pos: number }[] | null {
       const app = Application.getInstance();
+
       // Find the head of the train (first car with no front coupling)
       let firstCar = train;
       while (firstCar.trainCoupledFront != null) {
          firstCar = firstCar.trainCoupledFront;
       }
 
-      // Find the last car
-      let lastCar = firstCar;
-      while (lastCar.trainCoupledBack != null) {
-         lastCar = lastCar.trainCoupledBack;
+      const cars: Train[] = [];
+      for (let car: Train | null = firstCar; car != null; car = car.trainCoupledBack) {
+         if (car.track == null || car.pos == null) return null;
+         cars.push(car);
       }
 
-      if (!Train.movementPossible(firstCar, movementX) || !Train.movementPossible(lastCar, movementX)) return;
+      // Horizontal pointer movement maps onto the track via the track's x-direction cosine.
+      // A (near-)vertical track has no well-defined horizontal movement.
+      const cos = cars[0].track!.cos;
+      if (Math.abs(cos) < 1e-9) return null;
 
-      // Move each car starting from the first
-      let car: Train | null = firstCar;
-      let new_pos: number;
-      let currentTrack: Track;
+      const plan: { car: Train; track: Track; pos: number }[] = [];
+      let currentTrack: Track = cars[0].track!;
+      let new_pos = cars[0].pos! + movementX / app.renderingManager!.viewport.scale.x / cos;
 
-      currentTrack = car.track!;
-
-      // Calculate new position using the node's unit vector
-      new_pos = car.pos! + movementX / app.renderingManager!.viewport.scale.x / car.track!.cos;
-
-      while (car) {
-         if (car != firstCar) {
-            // Calculate position based on previous car and car length
-            // Take into account the spacing between cars (5 units)
-            const prevCar = car.trainCoupledFront!;
-            const spacing = 5; // Gap between cars
-            new_pos = prevCar.pos! + prevCar.length / 2 + spacing + car.length / 2;
+      for (let i = 0; i < cars.length; i++) {
+         if (i > 0) {
+            // Keep the coupling offset to the car in front (half lengths + gap)
+            const prev = plan[i - 1];
+            new_pos = prev.pos + prev.car.length / 2 + Train.CAR_SPACING + cars[i].length / 2;
+            currentTrack = prev.track;
          }
-
-         if (NumberUtils.outoff(new_pos, 0, currentTrack.length)) {
-            const node = new_pos <= 0 ? currentTrack.nodeA : currentTrack.nodeB;
-            const newTrack = railNetwork.nextTrack(currentTrack, node);
-            if (newTrack) {
-               car.track = newTrack;
-               car.pos = new_pos <= 0 ? newTrack.length + new_pos : new_pos - currentTrack.length;
-               currentTrack = newTrack;
-               new_pos = car.pos!;
-            }
-         } else {
-            car.track = currentTrack;
-            car.pos = new_pos;
-         }
-
-         car = car.trainCoupledBack;
+         const resolved = Train.#resolvePosition(currentTrack, new_pos);
+         if (!resolved) return null;
+         plan.push({ car: cars[i], track: resolved.track, pos: resolved.pos });
       }
+
+      return plan;
+   }
+
+   static moveTrain(train: Train, movementX: number): boolean {
+      // Plan first, then commit — the train is never left half-moved.
+      const plan = Train.#computeMovePlan(train, movementX);
+      if (!plan) return false;
+      for (const placement of plan) {
+         placement.car.track = placement.track;
+         placement.car.pos = placement.pos;
+      }
+      return true;
    }
 
    static movementPossible(train: Train, movementX: number): boolean {
-      const app = Application.getInstance();
-      const currentTrack = train.track!;
-
-      // Calculate new position using the node's unit vector
-      let new_pos = train.pos! + movementX / app.renderingManager!.viewport.scale.x / train.track!.cos;
-
-      if (NumberUtils.outoff(new_pos, 0 + train.length / 2, currentTrack.length - train.length / 2)) {
-         const node = new_pos <= 0 + train.length / 2 ? currentTrack.nodeA : currentTrack.nodeB;
-         return railNetwork.nextTrack(currentTrack, node) != null;
-      } else return true;
+      return Train.#computeMovePlan(train, movementX) != null;
    }
 
    static FromObject(o: any): Train {
@@ -456,7 +472,8 @@ export class Train {
          const t = railNetwork.getTrack(savedEdge);
          if (t) {
             this.track = t;
-            this.pos = savedKm;
+            // Clamp to the track in case the layout was edited after the train was saved.
+            this.pos = Math.min(Math.max(savedKm, 0), t.length);
          }
       } else if (this._coordinates) {
          const t = Track.findTrackByPoint(this._coordinates);
@@ -768,16 +785,10 @@ export class Train {
          // Calculate movement amount based on direction and speed
          const movementAmount = (train as any).movementDirection * Train.MOVEMENT_SPEED;
 
-         // Check if movement is possible
-         const firstCar = train.getLocomotive();
-         const lastCar = Train.getLastCar(firstCar);
-
-         if (Train.movementPossible(firstCar, movementAmount) && Train.movementPossible(lastCar, movementAmount)) {
-            // Move the train
-            Train.moveTrain(firstCar, movementAmount);
+         // Move the train; it stops if it cannot continue (dead end, etc.)
+         if (Train.moveTrain(train.getLocomotive(), movementAmount)) {
             needsUpdate = true;
          } else {
-            // Stop the train if movement is not possible
             Train.stopTrain(train);
             ui.showInfoToast("Zug kann nicht weiter fahren");
          }

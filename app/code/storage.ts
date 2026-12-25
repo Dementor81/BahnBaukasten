@@ -434,13 +434,20 @@ function migrateOldSave(data: LoadedData): LoadedData {
       return node;
    };
 
-   const edges: { id: number; a: number; b: number; bumperA: boolean; bumperB: boolean }[] = [];
+   const edges: { id: number; a: number; b: number; bumperA: boolean; bumperB: boolean; label: string }[] = [];
    const signals: any[] = [];
    for (const track of data.tracks ?? []) {
       const a = nodeAt(track.start);
       const b = nodeAt(track.end);
       const bumper = track.hasBumper != null ? track.hasBumper : true;
-      edges.push({ id: track.id, a: a.id, b: b.id, bumperA: bumper, bumperB: bumper });
+      edges.push({
+         id: track.id,
+         a: a.id,
+         b: b.id,
+         bumperA: bumper,
+         bumperB: bumper,
+         label: typeof track.label === "string" ? track.label : "",
+      });
       for (const signal of track.signals ?? []) {
          signals.push({
             _template: signal._template,

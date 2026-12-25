@@ -11,8 +11,8 @@
 
 export const CONFIG = {
     // Application metadata
-    VERSION: "0.8",
-    UPDATED: "2026-12-07",
+    VERSION: "0.9",
+    UPDATED: "2026-12-23",
     
     // Default settings
     DEFAULT_SIMPLIFIED_VIEW: true,
@@ -28,6 +28,21 @@ export const CONFIG = {
     
     // History and undo
     MOST_UNDO: 20,
+
+    // Track labels
+    TRACK_LABELS: {
+        BASIC: {
+            FONT_SIZE: 18,
+            COLOR: "#111111",
+            OFFSET: 0,
+            BACKGROUND_PADDING: 4,
+        },
+        ADVANCED: {
+            FONT_SIZE: 24,
+            COLOR: "#ffffff",
+            OFFSET: 0,
+        },
+    },
 } as const;
 
 // ============================================================================

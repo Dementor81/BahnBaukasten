@@ -106,6 +106,7 @@ export class UIManager {
       document.documentElement.classList.toggle("dark-mode", enabled);
       COLORS.GRID = enabled ? COLORS.GRID_DARK : COLORS.GRID_LIGHT;
       this.#app.renderingManager?.drawGrid(true);
+      this.#app.renderingManager?.reDrawEverything(true);
 
       const $item = $("#menuDarkMode");
       if ($item.length) {

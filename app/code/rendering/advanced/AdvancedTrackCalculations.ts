@@ -86,6 +86,77 @@ export class AdvancedTrackCalculations {
       return centerLine;
    }
 
+   getTrackLabelPlacement(centerLine: any): { x: number; y: number; rotation: number } {
+      const start = centerLine.start;
+      const straightEnd = centerLine.straightEnd;
+      const straightX = straightEnd.x - start.x;
+      const straightY = straightEnd.y - start.y;
+      const straightLength = Math.hypot(straightX, straightY);
+      const curveControl = centerLine.controlPoint;
+      const curveEnd = centerLine.curveEnd;
+
+      if (!curveControl || !curveEnd) {
+         return {
+            x: (start.x + straightEnd.x) / 2,
+            y: (start.y + straightEnd.y) / 2,
+            rotation: Math.atan2(straightY, straightX),
+         };
+      }
+
+      const curvePoints = [straightEnd];
+      const curveSteps = 32;
+      for (let i = 1; i <= curveSteps; i++) {
+         const t = i / curveSteps;
+         const oneMinusT = 1 - t;
+         curvePoints.push({
+            x: oneMinusT * oneMinusT * straightEnd.x + 2 * oneMinusT * t * curveControl.x + t * t * curveEnd.x,
+            y: oneMinusT * oneMinusT * straightEnd.y + 2 * oneMinusT * t * curveControl.y + t * t * curveEnd.y,
+         });
+      }
+
+      let curveLength = 0;
+      for (let i = 1; i < curvePoints.length; i++) {
+         curveLength += Math.hypot(
+            curvePoints[i].x - curvePoints[i - 1].x,
+            curvePoints[i].y - curvePoints[i - 1].y
+         );
+      }
+
+      let remaining = (straightLength + curveLength) / 2;
+      if (remaining <= straightLength && straightLength > 0) {
+         const t = remaining / straightLength;
+         return {
+            x: start.x + straightX * t,
+            y: start.y + straightY * t,
+            rotation: Math.atan2(straightY, straightX),
+         };
+      }
+      remaining -= straightLength;
+
+      for (let i = 1; i < curvePoints.length; i++) {
+         const segmentStart = curvePoints[i - 1];
+         const segmentEnd = curvePoints[i];
+         const segmentX = segmentEnd.x - segmentStart.x;
+         const segmentY = segmentEnd.y - segmentStart.y;
+         const segmentLength = Math.hypot(segmentX, segmentY);
+         if (remaining <= segmentLength || i === curvePoints.length - 1) {
+            const t = segmentLength === 0 ? 0 : remaining / segmentLength;
+            return {
+               x: segmentStart.x + segmentX * t,
+               y: segmentStart.y + segmentY * t,
+               rotation: Math.atan2(segmentY, segmentX),
+            };
+         }
+         remaining -= segmentLength;
+      }
+
+      return {
+         x: curveEnd.x,
+         y: curveEnd.y,
+         rotation: Math.atan2(curveEnd.y - curveControl.y, curveEnd.x - curveControl.x),
+      };
+   }
+
    /** Lines parallel to the centerLine (straight + optional curve), offset perpendicular by `offset`. */
    private parallelOffsetLines(centerLine: any, offset: number) {
       const offsetVec = geometry.perpendicular(centerLine.unit.multiply(offset));

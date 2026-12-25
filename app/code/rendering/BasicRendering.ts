@@ -231,6 +231,14 @@ export class BasicRendering extends TrackRenderingBase {
             .stroke(trackStroke);
       }
       shape.setBounds(params.hit_area[0].x, params.hit_area[0].y, params.hit_area[2].x - params.hit_area[0].x, params.hit_area[2].y - params.hit_area[0].y);
+      if (track.label.trim()) {
+         this.renderTrackLabel(
+            track,
+            container,
+            CONFIG.TRACK_LABELS.BASIC,
+            { backgroundColor: this.trackLabelBackgroundColor() }
+         );
+      }
 
       return shape;
    }

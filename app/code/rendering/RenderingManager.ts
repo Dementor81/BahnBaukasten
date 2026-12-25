@@ -159,8 +159,8 @@ export class RenderingManager {
       const vp = this.#viewport!;
       vp.addChild(containers.tracks);
       vp.addChild(containers.objects);
-      vp.addChild(containers.trains);
       vp.addChild(containers.ui);
+      vp.addChild(containers.trains);
       vp.addChild(containers.signals);
       vp.addChild(containers.selection);
       vp.addChild(containers.overlay);

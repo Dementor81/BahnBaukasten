@@ -2,12 +2,15 @@
 
 import { Application } from "../application.ts";
 import { CONFIG } from "../config.ts";
+import { Text } from "pixi.js";
 import { geometry } from "../tools.ts";
 import { GenericObject } from "../generic_object.ts";
 import { PlatformResizeInteraction } from "../interactions/PlatformResizeInteraction.ts";
 import { RailwayCrossing } from "../railway_crossing.ts";
+import type { Track } from "../track.ts";
 import type { Switch } from "../switch.ts";
 import { gleisGraphics, polygonHitArea, rectHitArea, TrackGraphics } from "../pixiPrimitives.ts";
+import { createLayerContainer } from "../pixiUtils.ts";
 import { TrackEndpointInteraction } from "../interactions/TrackEndpointInteraction.ts";
 import { TrainRenderer } from "./TrainRenderer.ts";
 
@@ -46,6 +49,61 @@ export abstract class TrackRenderingBase {
 
    /** Car body height in layout units (basic vs advanced scale). */
    protected abstract trainCarHeight(): number;
+
+   renderTrackLabel(
+      track: Track,
+      parent: any,
+      style: { FONT_SIZE: number; COLOR: string; OFFSET: number; BACKGROUND_PADDING?: number },
+      options: { backgroundColor?: string; position?: { x: number; y: number; rotation: number } } = {}
+   ): void {
+      if (!track.label.trim()) return;
+
+      const label = new Text({
+         text: track.label,
+         style: { fill: style.COLOR, fontFamily: "Arial", fontSize: style.FONT_SIZE },
+      });
+      label.eventMode = "none";
+      label.anchor.set(0.5);
+      const labelContainer = createLayerContainer("track_label");
+      labelContainer.eventMode = "none";
+      labelContainer.interactiveChildren = false;
+      const midpoint = options.position ?? {
+         x: (track.start.x + track.end.x) / 2,
+         y: (track.start.y + track.end.y) / 2,
+         rotation: track.rad,
+      };
+      const offset = geometry.perpendicular({
+         x: Math.cos(midpoint.rotation),
+         y: Math.sin(midpoint.rotation),
+      });
+      labelContainer.x = midpoint.x + offset.x * style.OFFSET;
+      labelContainer.y = midpoint.y + offset.y * style.OFFSET;
+      labelContainer.rotation = midpoint.rotation;
+
+      if (options.backgroundColor) {
+         const padding = style.BACKGROUND_PADDING ?? 0;
+         const background = gleisGraphics();
+         background
+            .rect(
+               -label.width / 2 - padding,
+               -label.height / 2 - padding,
+               label.width + padding * 2,
+               label.height + padding * 2
+            )
+            .fill(options.backgroundColor);
+         labelContainer.addChild(background);
+      }
+
+      labelContainer.addChild(label);
+      this.app.renderingManager!.bindGameObjToDisplayObj(labelContainer, track);
+      parent.addChild(labelContainer);
+   }
+
+   protected trackLabelBackgroundColor(): string {
+      const canvasContainer = this.app.renderingManager!.canvas.parentElement;
+      if (!canvasContainer) throw new Error("Canvas container is required to render track label backgrounds.");
+      return getComputedStyle(canvasContainer).backgroundColor;
+   }
 
    /** Visible world rect plus one grid cell of padding, used for viewport culling in both renderers. */
    viewportRenderRect(): { left: number; top: number; right: number; bottom: number } {

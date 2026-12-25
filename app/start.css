@@ -252,6 +252,7 @@ html.dark-mode #CanvasContainer {
     overflow: hidden;
     width: 100vw;
     height: 100%;
+    background-color: #fff;
 }
 
 #myCanvas {

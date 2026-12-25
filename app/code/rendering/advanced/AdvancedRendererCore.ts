@@ -48,6 +48,7 @@ export class AdvancedRendererCore {
                renderedTracks!.delete(track);
                removeBoundChildren(tracks.children[0], track);
                removeBoundChildren(tracks.children[2], track);
+               removeBoundChildren(tracks.children[3], track);
             }
 
             for (const sw of renderedSwitches ?? []) {
@@ -55,6 +56,7 @@ export class AdvancedRendererCore {
                renderedSwitches!.delete(sw);
                removeBoundChildren(tracks.children[0], sw);
                removeBoundChildren(tracks.children[2], sw);
+               removeBoundChildren(tracks.children[3], sw);
                removeBoundChildren(rm.containers.ui, sw);
             }
 
@@ -138,12 +140,14 @@ export class AdvancedRendererCore {
          containers.tracks.addChild(r._rendering.sleepers_container = createLayerContainer("global_sleepers"));
          containers.tracks.addChild(r._rendering.crossings_container = createLayerContainer("global_crossings"));
          containers.tracks.addChild(r._rendering.rails_container = createLayerContainer("global_rails"));
+         containers.tracks.addChild(r._rendering.labels_container = createLayerContainer("global_track_labels"));
          containers.tracks.renderedTracks = new Set();
          containers.tracks.renderedSwitches = new Set();
       } else {
          r._rendering.sleepers_container = containers.tracks.children[0];
          r._rendering.crossings_container = containers.tracks.children[1];
          r._rendering.rails_container = containers.tracks.children[2];
+         r._rendering.labels_container = containers.tracks.children[3];
       }
 
       for (const sw of Switch.allSwitches) {

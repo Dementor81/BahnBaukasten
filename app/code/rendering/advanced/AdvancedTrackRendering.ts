@@ -7,6 +7,7 @@ import { createLayerContainer } from "../../pixiUtils.ts";
 import { DEBUG_VISUALIZE_TRACK_PARAMS, RAILS } from "./constants.ts";
 import type { AdvancedRendering } from "./AdvancedRendering.ts";
 import { Switch } from "../../switch.ts";
+import { CONFIG } from "../../config.ts";
 
 export class AdvancedTrackRendering {
    constructor(readonly renderer: AdvancedRendering) {}
@@ -34,6 +35,9 @@ export class AdvancedTrackRendering {
       r.sleeperRendering.drawTrackSleepers(centerLine, sleepers_container);
       this.renderRails(track, centerLine);
       if (track.hasBumper) r.sleeperRendering.drawBumper(track, r._rendering.rails_container);
+      r.renderTrackLabel(track, r._rendering.labels_container, CONFIG.TRACK_LABELS.ADVANCED, {
+         position: r.trackCalculations.getTrackLabelPlacement(centerLine),
+      });
 
       if (DEBUG_VISUALIZE_TRACK_PARAMS) {
          this.debugVisualizeTrackRenderingParameter(track, centerLine);

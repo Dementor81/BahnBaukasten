@@ -23,6 +23,7 @@ export interface EdgeJSON {
    b: number;
    bumperA?: boolean;
    bumperB?: boolean;
+   label?: string;
 }
 
 export class RailNetwork {
@@ -78,6 +79,7 @@ export class RailNetwork {
          const track = new Track(a, b, json.id);
          track.bumperA = json.bumperA ?? true;
          track.bumperB = json.bumperB ?? true;
+         track.label = json.label ?? "";
          this.#registerTrack(track);
          maxEdge = Math.max(maxEdge, json.id);
       }
@@ -154,6 +156,8 @@ export class RailNetwork {
       left.bumperA = track.bumperA;
       const right = new Track(mid, track.nodeB, this.#nextTrackId++);
       right.bumperB = track.bumperB;
+      if (km > track.length / 2) left.label = track.label;
+      else right.label = track.label;
 
       for (const signal of [...track.signals]) {
          track.removeSignal(signal);
@@ -375,6 +379,7 @@ export class RailNetwork {
       this.#unlink(keep, node);
       keep.nodeB = far;
       keep.bumperB = drop.bumperB;
+      if (!keep.label) keep.label = drop.label;
       this.#link(keep, far);
       keep.resetCache();
 

@@ -54,6 +54,13 @@ export class Track {
          EditorCommitter.commit();
          Application.getInstance().renderingManager!.reDrawEverything(true);
       });
+      $("#inputTrackLabel").off("change");
+      $("#inputTrackLabel").val(track.label);
+      $("#inputTrackLabel").on("change", (e: any) => {
+         track.label = e.target.value;
+         EditorCommitter.commit();
+         Application.getInstance().renderingManager!.reDrawEverything(true);
+      });
       $("#btnRemoveTrack").off("click");
       $("#btnRemoveTrack").on("click", () => {
          Application.getInstance().deleteSelectedObject();
@@ -65,6 +72,7 @@ export class Track {
    nodeB: Node;
    bumperA: boolean = true;
    bumperB: boolean = true;
+   label: string = "";
    #_signals: Signal[] = [];
    #_vector: { x: number; y: number } | null = null;
    #_rad: number | null = null;
@@ -188,13 +196,14 @@ export class Track {
       if (i != -1) this.#_signals.splice(i, 1);
    }
 
-   toJSON(): { id: number; a: number; b: number; bumperA: boolean; bumperB: boolean } {
+   toJSON(): { id: number; a: number; b: number; bumperA: boolean; bumperB: boolean; label: string } {
       return {
          id: this.id,
          a: this.nodeA.id,
          b: this.nodeB.id,
          bumperA: this.bumperA,
          bumperB: this.bumperB,
+         label: this.label,
       };
    }
 }
