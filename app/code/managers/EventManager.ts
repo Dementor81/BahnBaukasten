@@ -218,6 +218,7 @@ export class EventManager {
       this.#lastCentroid = { x: centroidX, y: centroidY };
 
       if (this.#activeInteraction) {
+         this.#activeInteraction.onCancel?.();
          this.#activeInteraction = null;
          this.#app.renderingManager?.containers.overlay.removeChildren();
       }
@@ -400,7 +401,11 @@ export class EventManager {
                return {
                   track: track,
                   point: point,
-                  km: track.getKmfromPoint(point),
+                  // `point` is constructed to lie on the segment, so its km is simply the
+                  // distance from the track start. Avoid getKmfromPoint here: its exact
+                  // pointOnLine cross-product check fails on float-rounded projections
+                  // (e.g. diagonal tracks near a switch) and would throw mid-drag.
+                  km: geometry.distance(track.start, point),
                   above: testPoint.y < point.y,
                };
             }

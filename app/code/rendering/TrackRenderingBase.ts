@@ -184,6 +184,7 @@ export abstract class TrackRenderingBase {
          }
       } else if (this.app.selection.type == "Signal") {
          rmSel.containers.signals.children.forEach((c: any) => {
+            if (!c.visible) return; // e.g. the original hidden while its ghost is dragged
             const d = rmSel.getGameObjFromDisplayObj(c);
             if (d != null && this.app.selection.isSelectedObject(d)) this.visualizeTrackBounds(c);
          });

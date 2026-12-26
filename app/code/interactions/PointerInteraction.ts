@@ -10,4 +10,6 @@ export interface PointerInteraction {
    readonly planLockPolicy?: PlanLockPolicy;
    onMove(local: Point, event: FederatedPointerEvent): void;
    onUp(local: Point, event: FederatedPointerEvent): void;
+   /** Cleanup when the interaction is aborted mid-gesture (e.g. a two-finger pan). */
+   onCancel?(): void;
 }

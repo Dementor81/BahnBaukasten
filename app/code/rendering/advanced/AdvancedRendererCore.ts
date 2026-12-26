@@ -123,6 +123,7 @@ export class AdvancedRendererCore {
       const rm = this.renderer.app.renderingManager!;
       rm.containers.signals.removeChildren();
       Signal.signalsForRendering().forEach((signal: any) => {
+         if (!signal._positioning.track) return; // skip orphans (e.g. an aborted template drag)
          let container = rm.containers.signals.addChild(SignalRenderer.createSignalContainer(rm, signal));
          this.renderer.app.alignSignalContainerWithTrack(container, signal._positioning);
       });

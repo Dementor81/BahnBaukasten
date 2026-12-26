@@ -1,20 +1,19 @@
 "use strict";
 
 import type { Container, FederatedPointerEvent } from "pixi.js";
+import type { Signal } from "../signal.ts";
 import { Application } from "../application.ts";
-import { Signal } from "../signal.ts";
 import { Point } from "../tools.ts";
 import { PointerInteractionAttachment } from "./attachPointerInteraction.ts";
 import { ElementInteraction } from "./ElementInteraction.ts";
-import { SignalDragCommitter, SignalDragState } from "./signalDrag.ts";
+import { SignalDrag } from "./signalDrag.ts";
 
 /** Select on tap, drag-and-drop reposition on track on drag. */
 export class SignalInteraction extends ElementInteraction {
-   #drag: SignalDragState;
+   #drag: SignalDrag | null = null;
 
-   constructor(private signal: any, private container: Container, start: Point) {
+   constructor(private signal: Signal, private container: Container, start: Point) {
       super(start);
-      this.#drag = new SignalDragState(container, new Point(start.x - container.x, start.y - container.y));
    }
 
    protected onTap(_local: Point, e: FederatedPointerEvent): void {
@@ -22,42 +21,28 @@ export class SignalInteraction extends ElementInteraction {
    }
 
    protected override onDragStart(): void {
-      const rm = Application.getInstance().renderingManager!;
-      rm.canvas.style.cursor = "move";
-
-      if (this.signal._positioning?.track) {
-         this.signal._positioning.track.removeSignal(this.signal);
-      }
-      this.container.parent?.removeChild(this.container);
-      rm.containers.overlay.addChild(this.container);
+      Application.getInstance().renderingManager!.canvas.style.cursor = "move";
+      this.#drag = SignalDrag.fromExistingSignal(
+         this.signal,
+         this.container,
+         new Point(this.start.x - this.container.x, this.start.y - this.container.y)
+      );
    }
 
    protected override onDrag(local: Point, e: FederatedPointerEvent): void {
-      this.#drag.update(local, e.altKey);
+      this.#drag!.update(local, e.altKey, e.ctrlKey || e.metaKey);
    }
 
    protected override onDragEnd(_local: Point, e: FederatedPointerEvent): void {
-      const copy = e.ctrlKey || e.metaKey;
-      const origin = this.signal._positioning;
-      if (copy && origin?.track) {
-         if (this.#drag.hitTrack) {
-            origin.track.AddSignal(Signal.duplicate(this.signal), origin.km, origin.above, origin.flipped);
-         } else {
-            const app = Application.getInstance();
-            const rm = app.renderingManager!;
-            this.#drag.clearPositionLine();
-            rm.containers.overlay.removeChild(this.container);
-            origin.track.AddSignal(this.signal, origin.km, origin.above, origin.flipped);
-            rm.containers.signals.addChild(this.container);
-            app.alignSignalContainerWithTrack(this.container, origin);
-            rm.renderer.updateSelection();
-            return;
-         }
-      }
-      SignalDragCommitter.commit(this.signal, this.container, this.#drag);
+      this.#drag!.commit(e.ctrlKey || e.metaKey);
    }
 
-   static attach(container: Container, signal: any): void {
+   /** Two-finger abort: the original was never touched, so just drop the ghost. */
+   onCancel(): void {
+      this.#drag?.cancel();
+   }
+
+   static attach(container: Container, signal: Signal): void {
       PointerInteractionAttachment.attach(container, ({ start }) => new SignalInteraction(signal, container, start));
    }
 }

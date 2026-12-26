@@ -103,7 +103,10 @@ export class RailwayCrossing {
 
    static createAt(anchorTrack: Track, clickPoint: Point): RailwayCrossing | null {
       const anchorPoint = geometry.nearestPointOnLine(anchorTrack.start, anchorTrack.end, clickPoint);
-      const anchorKm = anchorTrack.getKmfromPoint(anchorPoint);
+      // The point lies on the segment by construction, so its km is simply the distance from
+      // the track start. getKmfromPoint's exact pointOnLine check would throw on float-rounded
+      // projections (e.g. diagonal tracks), so derive the km directly here and below.
+      const anchorKm = geometry.distance(anchorTrack.start, anchorPoint);
       const center = anchorTrack.getPointFromKm(anchorKm);
       const entries = RailwayCrossing.findAffectedEntries(anchorTrack, center);
 
@@ -145,7 +148,9 @@ export class RailwayCrossing {
          );
          if (!point) return;
 
-         const km = track.getKmfromPoint(point);
+         // The intersection point lies on the segment, so derive km directly; the exact
+         // pointOnLine check inside getKmfromPoint would throw on float-rounded points.
+         const km = geometry.distance(track.start, point);
          if (!RailwayCrossing.canFitOnTrack(track, km, streetWidth)) return;
 
          entries.push({ track, trackId: track.id, km });
@@ -190,7 +195,9 @@ export class RailwayCrossing {
       const range = RailwayCrossing.kmRangeOnTrack(track, this.streetWidth);
       if (range.min > range.max) return false;
 
-      const km = Math.max(range.min, Math.min(range.max, track.getKmfromPoint(projected)));
+      // projected lies on the segment, so derive km directly; getKmfromPoint's exact check
+      // would throw on float-rounded points (see createAt above).
+      const km = Math.max(range.min, Math.min(range.max, geometry.distance(track.start, projected)));
       this.center = track.getPointFromKm(km);
       this.trackAngle = track.rad;
       this.streetLength = Math.max(this.streetLength, RailwayCrossing.DEFAULT_STREET_LENGTH);

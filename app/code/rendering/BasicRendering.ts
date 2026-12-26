@@ -88,6 +88,7 @@ export class BasicRendering extends TrackRenderingBase {
       const rm = this.app.renderingManager!;
       rm.containers.signals.removeChildren();
       Signal.signalsForRendering().forEach((signal: any) => {
+         if (!signal._positioning.track) return; // skip orphans (e.g. an aborted template drag)
          let container = rm.containers.signals.addChild(SignalRenderer.createSignalContainer(rm, signal));
          this.app.alignSignalContainerWithTrack(container, signal._positioning);
       });
