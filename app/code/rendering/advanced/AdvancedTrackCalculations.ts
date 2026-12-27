@@ -3,7 +3,6 @@
 import { Track } from "../../track.ts";
 import { Switch } from "../../switch.ts";
 import { geometry } from "../../tools.ts";
-import type { V2 } from "../../tools.ts";
 import { CONFIG } from "../../config.ts";
 import {
    RAILS,
@@ -20,8 +19,14 @@ export class AdvancedTrackCalculations {
     * Angle-aware ideal curve length at a Track-Track joint.
     * 0 turn (straight continuation) -> TRACK_CURVE_MIN_SIZE; 90° kink -> + TRACK_CURVE_ANGLE_FACTOR.
     */
-   private getJointCurveBaseSize(thisUnit: V2, nextUnit: V2): number {
-      const turn = geometry.angleBetweenRad(thisUnit, nextUnit);
+   private getJointCurveBaseSize(track: Track, side: "start" | "end", nextTrack: Track): number {
+      const location = side === "start" ? track.start : track.end;
+      const trackOutward = side === "start" ? track.unit : track.unit.invert();
+      const nextOutward = nextTrack.start.equals(location) ? nextTrack.unit : nextTrack.unit.invert();
+      // Measure the change from the incoming tangent to the outgoing tangent.
+      // Using each track's stored unit directly makes the result depend on
+      // which endpoint happened to be nodeA when the track was created.
+      const turn = geometry.angleBetweenRad(trackOutward.invert(), nextOutward);
       return TRACK_CURVE_MIN_SIZE + TRACK_CURVE_ANGLE_FACTOR * Math.sin(turn / 2);
    }
 
@@ -31,40 +36,84 @@ export class AdvancedTrackCalculations {
       if (!conn) return -CONFIG.GRID_SIZE;
       if (conn instanceof Switch) return this.renderer.switchCalculations.getBranchSize(conn, track);
 
-      const ideal = this.getJointCurveBaseSize(track.unit, conn.unit);
+      const ideal = this.getJointCurveBaseSize(track, side, conn);
 
-      const otherConn = track.connectionAt(side === "start" ? track.nodeB : track.nodeA);
+      const otherSide = side === "start" ? "end" : "start";
+      const otherNode = otherSide === "start" ? track.nodeA : track.nodeB;
+      const otherConn = track.connectionAt(otherNode);
       const otherIdeal = !otherConn
          ? CONFIG.GRID_SIZE
          : otherConn instanceof Switch
             ? this.renderer.switchCalculations.getBranchSize(otherConn, track)
-            : this.getJointCurveBaseSize(track.unit, otherConn.unit);
+            : this.getJointCurveBaseSize(track, otherSide, otherConn);
 
-      const available = track.length - TRACK_CURVE_MIN_STRAIGHT;
+      const available = Math.max(0, track.length - TRACK_CURVE_MIN_STRAIGHT);
       if (ideal + otherIdeal <= available) return ideal;
       return ideal * (available / (ideal + otherIdeal));
    }
 
    calculateTrackPoints(track: any) {
+      const startConnection = track.connectionAt(track.nodeA);
       const endConnection = track.connectionAt(track.nodeB);
 
       const startOffset = this.getTrackEndOffset(track, "start");
       const startPoint = track.start.add(geometry.multiply(track.unit, startOffset));
 
+      let startCurve: any = null;
+      // A joint is normally rendered by the track whose nodeB is at the
+      // joint. If both tracks use the joint as nodeA, choose one owner by id
+      // and render the curve at this track's start instead.
+      if (
+         startConnection instanceof Track &&
+         startConnection.start.equals(track.start) &&
+         track.id < startConnection.id
+      ) {
+         const previousUnit = startConnection.unit;
+         const previousOffset = this.getTrackEndOffset(startConnection, "start");
+         const curveStart = track.start.add(geometry.multiply(previousUnit, previousOffset));
+         const controlPoint = geometry.getIntersectionPointX(
+            curveStart,
+            previousUnit.invert(),
+            startPoint,
+            track.unit
+         );
+         if (controlPoint) {
+            startCurve = {
+               start: curveStart,
+               end: startPoint,
+               controlPoint,
+               startUnit: previousUnit.invert(),
+               endUnit: track.unit,
+            };
+         }
+      }
+
       let straightEndPoint = track.end;
-      let curveEnd: any = null;
-      let controlPoint: any = null;
-      let nextUnit: any = null;
+      let endCurve: any = null;
 
       if (endConnection) {
          const endOffset = this.getTrackEndOffset(track, "end");
          straightEndPoint = track.end.sub(geometry.multiply(track.unit, endOffset));
 
          if (endConnection instanceof Track) {
-            nextUnit = endConnection.unit;
-            const nextStartOffset = this.getTrackEndOffset(endConnection, "start");
-            curveEnd = endConnection.start.add(geometry.multiply(nextUnit, nextStartOffset));
-            controlPoint = geometry.getIntersectionPointX(straightEndPoint, track.unit, curveEnd, nextUnit);
+            const nextSide = endConnection.start.equals(track.end) ? "start" : "end";
+            const nextUnit = nextSide === "start"
+               ? endConnection.unit
+               : endConnection.unit.invert();
+            const nextStartOffset = this.getTrackEndOffset(endConnection, nextSide);
+            const curveEnd = track.end.add(geometry.multiply(nextUnit, nextStartOffset));
+            if (nextSide !== "end" || track.id < endConnection.id) {
+               const controlPoint = geometry.getIntersectionPointX(straightEndPoint, track.unit, curveEnd, nextUnit);
+               if (controlPoint) {
+                  endCurve = {
+                     start: straightEndPoint,
+                     end: curveEnd,
+                     controlPoint,
+                     startUnit: track.unit,
+                     endUnit: nextUnit,
+                  };
+               }
+            }
          }
       } else {
          straightEndPoint = track.end.add(geometry.multiply(track.unit, CONFIG.GRID_SIZE));
@@ -75,9 +124,8 @@ export class AdvancedTrackCalculations {
          start: startPoint,
          straightEnd: straightEndPoint,
          unit: track.unit,
-         curveEnd,
-         controlPoint,
-         nextUnit,
+         startCurve,
+         endCurve,
       };
 
       centerLine.rails = this.parallelOffsetLines(centerLine, this.renderer.rail_distance);
@@ -92,8 +140,8 @@ export class AdvancedTrackCalculations {
       const straightX = straightEnd.x - start.x;
       const straightY = straightEnd.y - start.y;
       const straightLength = Math.hypot(straightX, straightY);
-      const curveControl = centerLine.controlPoint;
-      const curveEnd = centerLine.curveEnd;
+      const curveControl = centerLine.endCurve?.controlPoint;
+      const curveEnd = centerLine.endCurve?.end;
 
       if (!curveControl || !curveEnd) {
          return {
@@ -167,18 +215,30 @@ export class AdvancedTrackCalculations {
          },
       };
 
-      if (centerLine.controlPoint) {
-         const nextOffsetVec = geometry.perpendicular(centerLine.nextUnit.multiply(offset));
-         const innerStart = result.straight.inner.end;
-         const outerStart = result.straight.outer.end;
-         const innerEnd = centerLine.curveEnd.add(nextOffsetVec);
-         const outerEnd = centerLine.curveEnd.sub(nextOffsetVec);
-
-         result.curve = {
-            inner: { start: innerStart, end: innerEnd, cp: geometry.getIntersectionPointX(innerStart, centerLine.unit, innerEnd, centerLine.nextUnit) },
-            outer: { start: outerStart, end: outerEnd, cp: geometry.getIntersectionPointX(outerStart, centerLine.unit, outerEnd, centerLine.nextUnit) },
+      const offsetCurve = (curve: any) => {
+         if (!curve?.controlPoint) return null;
+         const startOffset = geometry.perpendicular(curve.startUnit.multiply(offset));
+         const endOffset = geometry.perpendicular(curve.endUnit.multiply(offset));
+         const innerStart = curve.start.add(startOffset);
+         const outerStart = curve.start.sub(startOffset);
+         const innerEnd = curve.end.add(endOffset);
+         const outerEnd = curve.end.sub(endOffset);
+         return {
+            inner: {
+               start: innerStart,
+               end: innerEnd,
+               cp: geometry.getIntersectionPointX(innerStart, curve.startUnit, innerEnd, curve.endUnit),
+            },
+            outer: {
+               start: outerStart,
+               end: outerEnd,
+               cp: geometry.getIntersectionPointX(outerStart, curve.startUnit, outerEnd, curve.endUnit),
+            },
          };
-      }
+      };
+
+      result.startCurve = offsetCurve(centerLine.startCurve);
+      result.curve = offsetCurve(centerLine.endCurve);
 
       return result;
    }
@@ -198,8 +258,8 @@ export class AdvancedTrackCalculations {
       updateBounds(outer.start);
       updateBounds(outer.end);
 
-      if (centerLine.rails.curve) {
-         const curve = centerLine.rails.curve;
+      for (const curve of [centerLine.rails.startCurve, centerLine.rails.curve]) {
+         if (!curve) continue;
          updateBounds(curve.inner.start);
          updateBounds(curve.inner.end);
          updateBounds(curve.outer.start);

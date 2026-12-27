@@ -249,10 +249,6 @@ export class BasicRendering extends TrackRenderingBase {
       const rendered: Set<any> = (tracks.renderedSwitches ??= new Set());
       const rect = render_outside_viewport ? null : this.viewportRenderRect();
       Switch.allSwitches.forEach((sw) => {
-         if (!Switch.isCompleteForRendering(sw)) {
-            console.warn(`Skipping faulty switch ${sw.id}`);
-            return;
-         }
          if (rect && !this.switchInRect(sw, rect)) return;
          if (!force && rendered.has(sw)) return;
          let switch_shape = new TrackGraphics("switch");
@@ -260,21 +256,9 @@ export class BasicRendering extends TrackRenderingBase {
          this.app.renderingManager!.bindGameObjToDisplayObj(switch_shape, sw);
          this.app.renderingManager!.containers.tracks.addChild(switch_shape);
 
-         let p1: any, p2: any;
-
-         p1 = sw.location.add(sw.track_directions[1]!.multiply(BasicRendering.SWITCH_SIZE));
-         p2 = sw.location.add(sw.track_directions[2]!.multiply(BasicRendering.SWITCH_SIZE));
-         if (p1 && p2) {
-            switch_shape.fillPoly([sw.location, p1, p2], "black");
-         }
-
-         if (sw.type == Switch.SWITCH_TYPE.DKW) {
-            p1 = sw.location.add(sw.track_directions[0]!.multiply(BasicRendering.SWITCH_SIZE));
-            p2 = sw.location.add(sw.track_directions[3]!.multiply(BasicRendering.SWITCH_SIZE));
-            if (p1 && p2) {
-               switch_shape.fillPoly([sw.location, p1, p2], "black");
-            }
-         }
+         const tips = sw.directions.map(direction => sw.location.add(direction.multiply(BasicRendering.SWITCH_SIZE)));
+         switch_shape.fillPoly([sw.location, tips[1], tips[2]], "black");
+         if (sw.track4) switch_shape.fillPoly([sw.location, tips[0], tips[3]], "black");
 
          this.renderSwitchUI(sw);
          rendered.add(sw);
@@ -308,20 +292,13 @@ export class BasicRendering extends TrackRenderingBase {
          join: "round" as const,
       };
 
-      const draw_line = function (t: number, color: string) {
-         let p0 = sw.location.add(sw.track_directions[t]!.multiply(10));
-         let p1 = p0.add(sw.track_directions[t]!.multiply(15));
+      sw.tracks.forEach((track, i) => {
+         const direction = sw.directions[i];
+         const p0 = sw.location.add(direction.multiply(10));
+         const p1 = p0.add(direction.multiply(15));
+         const color = track === sw.from || track === sw.branch
+            ? BasicRendering.SWITCH_UI_COLOR_SELECTED : BasicRendering.SWITCH_UI_COLOR;
          ui_shape.moveTo(p0.x, p0.y).lineTo(p1.x, p1.y).stroke({ ...uiStroke, color });
-      };
-
-      sw.tracks.forEach((t, i) => {
-         if (t)
-            draw_line(
-               i,
-               t === sw.from || t === sw.branch
-                  ? BasicRendering.SWITCH_UI_COLOR_SELECTED
-                  : BasicRendering.SWITCH_UI_COLOR
-            );
       });
    }
 }

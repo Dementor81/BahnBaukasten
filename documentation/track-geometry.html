@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From two points to a double slip · GleisplanEditor</title>
+<style>
+:root{--ink:#163839;--teal:#00756c;--red:#b64022;--line:#c8d4cd;--paper:#faf9f4;--soft:#e6efea}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:17px/1.65 system-ui,sans-serif}
+main,header,footer{width:min(960px,91%);margin:auto}
+header,footer,nav,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:20px 0;border-bottom:1px solid var(--line);font-size:14px}
+header strong{display:flex;align-items:center;gap:10px}
+header svg{width:32px}
+h1,h2,h3{font:normal 1em/1.06 Georgia,serif;letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(46px,7vw,80px);margin:18px 0}
+h2{font-size:clamp(34px,5vw,51px);margin:10px 0 24px}
+h3{font-size:29px;margin:32px 0 12px}
+p,li{max-width:70ch}p{margin:12px 0 18px}
+a{color:var(--teal);text-underline-offset:4px}
+.intro{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:22px;padding:48px 0 32px}
+.kicker,small{font:600 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.13em;color:var(--teal)}
+nav{font-size:15px;justify-content:space-between;padding:18px 0;border-block:1px solid var(--line)}
+section{padding:50px 0 36px;border-bottom:1px solid var(--line)}
+figure{margin:28px 0;background:#fffefa;border:1px solid var(--line);border-radius:8px;overflow:hidden;break-inside:avoid}
+svg{display:block;width:100%;height:auto}
+figure svg{background-image:radial-gradient(#dbe2dc .9px,transparent 1px);background-size:18px 18px}
+svg text{font:600 15px system-ui;fill:var(--ink);paint-order:stroke;stroke:#fffefa;stroke-width:5px;stroke-linejoin:round}
+figcaption,.controls{font-size:15px;padding:14px 20px;border-top:1px solid var(--line)}
+.controls{background:var(--soft);border:0;border-bottom:1px solid var(--line);font-weight:600}
+input,select{accent-color:var(--teal);font:inherit}
+input[type=range]{width:min(220px,42vw)}select{padding:5px;background:white;color:inherit;border:1px solid #879e95;border-radius:4px}
+output{color:var(--teal);font-variant-numeric:tabular-nums}
+.math{font:16px/1.7 ui-monospace,monospace;background:var(--soft);padding:14px 20px;border-left:3px solid var(--teal);overflow-wrap:anywhere;max-width:none}
+.try{border-left:3px solid var(--red);padding-left:16px}.try b{color:var(--red)}
+ol{padding-left:24px}li{margin:10px 0;padding-left:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.grid figure{margin:12px 0}summary{cursor:pointer;color:var(--teal);font-weight:600}
+details{margin:18px 0}footer{margin-bottom:40px}
+@media(max-width:720px){.intro,.grid{grid-template-columns:1fr;gap:4px}.intro{padding:25px 0}.intro svg{max-width:400px;margin:auto}section{padding:32px 0}body{font-size:16px}.controls,figcaption{padding:10px 12px}nav{justify-content:flex-start}figure.wide .scroll{overflow-x:auto}.wide svg{min-width:540px}}
+@media print{body{font-size:11pt;background:white}nav,input,select{display:none}section{padding:15px 0}h2,h3{break-after:avoid}figure{max-width:680px}details>*{display:block}*{print-color-adjust:exact}}
+</style>
+</head>
+<body id="top">
+<header><strong><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 30V2M14 30V2M7 29Q7 17 21 3M14 29Q14 19 29 3" fill="none" stroke="#00756c" stroke-width="3"/></svg>GleisplanEditor</strong><small>Illustrated tutorial</small></header>
+<main>
+<div class="intro"><div><div class="kicker">Track geometry</div>
+<h1>From two points to a double slip</h1>
+<p>How does a line on a grid become two rails, a smooth bend or a working switch? Start with a pencil and two points. Then follow the construction the editor uses in its detailed view.</p></div>
+<svg id="hero" viewBox="-110 -85 220 170" role="img" aria-label="Double slip with two crossing tracks, curved connecting rails and long timber sleepers"></svg></div>
+<noscript>Enable JavaScript to draw the interactive diagrams. All calculations run locally.</noscript>
+<nav aria-label="Lessons"><a href="#line">01 Straight track</a><a href="#bend">02 Bends</a><a href="#legs">03 Junctions</a><a href="#turnout">04 Turnouts</a><a href="#frog">05 Rail details</a><a href="#slip">06 Double slips</a></nav>
+
+<section id="line"><small>01 / Straight track</small>
+<h2>Walk along the line, then step sideways</h2>
+<p>Mark <b>A = (100, 100)</b> and <b>B = (340, 280)</b>. Screen coordinates grow to the right and down. From A, walk 240 units right and 180 down. The diagonal distance is 300 units by Pythagoras.</p>
+<p>The editor stores the left endpoint first. On a vertical line it stores the top one first. You can draw or travel in either direction.</p>
+<figure class="wide">
+<div class="controls"><label for="km">Distance from A</label><input id="km" type="range" min="0" max="300" step="5" value="150"><output id="pos"></output></div>
+<div class="scroll"><svg id="straight" viewBox="0 0 740 350" role="img" aria-label="Track from A to B with a movable point P, a tangent u and a perpendicular n"></svg></div>
+<figcaption>Move P. The teal arrow follows the track. The orange line through P cuts straight across the rails. The diagram enlarges this cross-section on the right.</figcaption>
+</figure>
+<p>Divide each change in coordinate by the length. The result is a <b>unit vector</b> u, a step of length one. Turn that step a quarter turn clockwise on screen to get the perpendicular n.</p>
+<p class="math">u = (240, 180) / 300 = (0.8, 0.6)<br>n = (−uᵧ, uₓ) = (−0.6, 0.8)<br>P = A + distance × u</p>
+<p>At distance 150, P is (220, 190). The editor calls this distance <em>km</em>. It measures distance along the stored segment in plan units. The grid spacing is 50 units. Zooming changes how many screen pixels you see per unit.</p>
+<h3>Place the two rails</h3>
+<p>At P, step the same distance in each direction along n. Repeat at both ends and connect matching points. For a vertical track u = (0, 1), so n = (−1, 0). Both rails stay vertical without ever dividing by a horizontal distance.</p>
+<p class="math">Sleeper ends = P ± 24.625 n<br>Rail centres = P ± r n &nbsp; where r = 24.625 − 49.25 / 4.7 ≈ 14.15</p>
+<p>These dimensions come from the editor’s timber image. Its 24 variants share a 576 × 197 pixel strip. At quarter scale, each sleeper is 6 units wide along the track and 49.25 units long across it. The gap adds 6.6 units, giving a target spacing of 12.6.</p>
+<p>On a straight span, divide its visible length by 12.6 and round down to count sleepers. If at least one fits, spread the remainder evenly across the intervals. Start half a nominal interval in. For a 300-unit visible span, that gives 23 sleepers spaced about 13.04 units apart. Road crossings can hide individual sleepers.</p>
+<p class="try"><b>Check your drawing.</b> At an unconnected end the buffer stop sits on the endpoint. The drawn track extends one grid spacing beyond it. The stored length still ends at the point you marked.</p>
+</section>
+
+<section id="bend"><small>02 / Bends</small>
+<h2>Round a corner with three points</h2>
+<p>Draw two segments meeting at J. Imagine arriving from the left. Measure the turn from your incoming heading to the outgoing heading. A straight continuation turns 0°. If you use two arrows that both point away from J, reverse the incoming one first.</p>
+<figure class="wide">
+<div class="controls"><label for="turn">Turn</label><input id="turn" type="range" min="15" max="75" value="45"><output id="trim"></output></div>
+<div class="scroll"><svg id="curve" viewBox="0 0 740 340" role="img" aria-label="A quadratic curve between tangent points S and E with control point J and separate rail controls"></svg></div>
+<figcaption>Dashed lines show the original tangents. The orange dots are the rail control points. The teal curve passes through S and E and bends toward J. Angles above 45° illustrate separately joined segments.</figcaption></figure>
+<ol>
+<li><b>Reserve room.</b> For a turn θ, measure <b>d = 30 + 40 sin(θ/2)</b> back down the incoming line and forward up the outgoing line. At 45° that is about 45.31 units per side. Mark the two cut points S and E.</li>
+<li><b>Keep a straight portion.</b> A short segment may need room at both ends. If the two requested lengths exceed its length minus one unit, scale the bend’s share by the available length divided by the total request. Each adjoining segment does this separately. A switch keeps its own fixed allowance.</li>
+<li><b>Pull the curve toward J.</b> Extend the tangents at S and E until they meet. Their intersection is the control point of a quadratic Bézier curve. A straight continuation needs no bend. Parallel lines have no unique intersection.</li>
+</ol>
+<p class="math">B(t) = (1 − t)² S + 2(1 − t)t J + t² E &nbsp; for 0 ≤ t ≤ 1</p>
+<p>Try t = ½. The point is ¼ S + ½ J + ¼ E. That weighted average explains why the centre of the bend falls short of J.</p>
+<h3>Give each rail its own curve</h3>
+<p>Offset S and E by ±r using the perpendicular at <em>each</em> end. Draw a tangent through each shifted point. The two tangents on the same side meet at that rail’s control point. Repeat with the sleeper half-length for the outer edges of the track bed. This construction matches the straight rails at both joins and approximates a constant offset through the bend.</p>
+<p>For even sleeper spacing, split the centre curve into 64 short chords and add their lengths. Divide that distance into whole intervals as before. Locate each interval’s midpoint along the measured curve and lay its sleeper perpendicular to the local tangent. Equal steps in t alone would bunch sleepers where the curve moves slowly.</p>
+<details><summary>How to find an intersection with a calculator</summary>
+<p>Start with lines through P and Q pointing along u and v. Define the two-dimensional cross product as cross(a, b) = aₓbᵧ − aᵧbₓ. It tells you how far two directions depart from parallel.</p>
+<p class="math">k = cross(Q − P, v) / cross(u, v)<br>Intersection = P + k u</p>
+<p>If the denominator is zero, the lines are parallel or coincident. The same calculation works for vertical lines and will locate the crossing nose in lesson 5.</p></details>
+</section>
+<section id="legs"><small>03 / Junctions</small>
+<h2>Find the straight pair first</h2>
+<p>Put J at the origin. Draw one line up, one down and one diagonally down to the left. Call each ray a <b>leg</b>. Give every leg an arrow pointing away from J, even when you originally drew the track toward J.</p>
+<div class="grid">
+<figure><svg id="vertical" viewBox="0 0 400 300" role="img" aria-label="Vertical turnout with common leg above J and a lower-left branch"></svg><figcaption><b>Turnout.</b> One straight pair. From the top, you can continue down or turn left on the page.</figcaption></figure>
+<figure><svg id="crossing" viewBox="0 0 400 300" role="img" aria-label="A perpendicular crossing with two straight pairs"></svg><figcaption><b>Plain crossing.</b> Two straight pairs meet at 90°. Each has a through route. There is no switching between them.</figcaption></figure>
+</div>
+<p>Take two outward arrows a and b. A zero cross product means they lie on the same line. A negative <b>dot product</b> means they point more than 90° apart. Together those two tests identify opposite legs.</p>
+<p class="math">cross(a, b) = aₓbᵧ − aᵧbₓ = 0<br>dot(a, b) = aₓbₓ + aᵧbᵧ &lt; 0</p>
+<p>Now compare the diagonal (−150, 150) with the downward leg (0, 300). Their dot product is +45,000. They point to the same side of the junction. The downward leg is the <b>straight exit</b>, the diagonal is the <b>branch</b>, and the upward leg is the <b>common approach</b>.</p>
+<h3>Which junctions become switches?</h3>
+<p>Three legs need exactly one straight pair. Four need two pairs with no shared leg. The editor then checks how much the two lines diverge.</p>
+<ul><li>When a line is vertical, use the smaller angle between the lines. It must exceed 0° and be at most 45°.</li>
+<li>For two nonvertical lines, calculate each slope as Δy / Δx. The absolute difference must exceed zero and be at most 1. This older rule keeps existing layouts consistent.</li></ul>
+<p class="try"><b>Try a counterexample.</b> Slopes 1 and 3 differ by 2, so the editor rejects them even though their angle is only about 26.6°. A vertical line and a slope of 3 meet at about 18.4° and pass the vertical test.</p>
+</section>
+<section id="turnout"><small>04 / Turnouts</small>
+<h2>Cut the rails where the switch begins</h2>
+<p>Turn your paper until the straight pair runs horizontally. If necessary, flip the drawing left to right and top to bottom so the common approach is on the left and the branch points up and right. This gives every turnout the same working drawing.</p>
+<figure class="wide">
+<div class="controls"><label for="angle">Branch angle</label><input id="angle" type="range" min="15" max="45" value="45"><output id="size"></output>
+<label><input id="timber" type="checkbox" checked> Sleepers</label></div>
+<div class="scroll"><svg id="switch" viewBox="0 0 740 390" role="img" aria-label="Horizontal turnout with common anchor M, centre J, straight anchor S and branch anchor D"></svg></div>
+<figcaption>The dots mark the centre of each cut. The distance from S to D must accommodate one full sleeper. Lower the angle and watch the two exits move farther from J.</figcaption></figure>
+<p>Set J = (0, 0). Name the horizontal unit step e = (1, 0) and the diverging step v = (cos α, −sin α). The minus sign points up the page.</p>
+<p class="math">Common anchor M = −50 e<br>Straight anchor S = L e<br>Diagonal anchor D = L v<br>Exit separation = |S − D| = 2 L sin(α/2)</p>
+<p>Start L at 50. Add 5, then check whether the exit centres are at least 49.25 units apart. Keep adding 5 until they clear, stopping after 100 attempts. The editor rounds vector components during these measurements, so the trigonometric expression gives the ideal separation.</p>
+<p>At 45°, L = 65. The exit centres are about 49.75 units apart. The common side uses only 50 units. Both the switch and its neighbouring straight tracks must use those same cut points.</p>
+<h3>Put the turnout back on the plan</h3>
+<p>Let φ be the stored heading of the straight pair. Project the outward branch b onto the straight direction and its perpendicular. These two numbers say which way to flip the template.</p>
+<p class="math">x = bₓ cos φ + bᵧ sin φ<br>y = −bₓ sin φ + bᵧ cos φ</p>
+<p>Flip the template’s x coordinates when x is negative. Flip its y coordinates when y is positive. For every resulting point (X, Y), rotate by φ and add J.</p>
+<p class="math">Plan point = J + (X cos φ − Y sin φ, X sin φ + Y cos φ)</p>
+<p class="try"><b>Rebuild the vertical example.</b> With J at (0, 0), the upper cut is (0, −50), the lower cut is (0, 65) and the lower-left cut is about (−45.96, 45.96). Swapping the two vertical allowances leaves a 15-unit gap above the turnout and an overlap below it.</p>
+</section>
+<section id="frog"><small>05 / Rail details</small>
+<h2>Locate the frog and the moving blade</h2>
+<p>Keep the turnout horizontal. At M, S and D, place two rail points using the perpendicular from lesson 1. Call the point reached by subtracting r n the upper point and the one reached by adding r n the lower point. At D use the diagonal’s own perpendicular.</p>
+<figure class="wide">
+<div class="controls"><label for="detail">Inspect</label><select id="detail"><option value="guides">Rail intersections</option><option value="wings">Wing rails up close</option><option value="blade">Switch blade</option></select></div>
+<div class="scroll"><svg id="parts" viewBox="0 0 740 370" role="img" aria-label="Rail intersections, wing ends and tapered blade of a 45 degree turnout"></svg></div>
+<figcaption id="partnote"></figcaption></figure>
+<ol>
+<li><b>F, the frog.</b> Extend the upper straight rail back from S and the lower diagonal rail back from D. They meet at the crossing nose, or frog. At 45°, F is approximately (34.15, −14.15).</li>
+<li><b>U and V, the curve controls.</b> Intersect the two upper rail lines through M and D to get U. Intersect the two lower ones to get V. Draw the upper curve from M’s upper rail point through the pull of U to D’s upper point.</li>
+<li><b>W₁ and W₂, the wing bends.</b> Step back from F along each direction by a small clearance h. From W₁ continue 10 units along the diagonal. From W₂ continue 10 horizontally. The lower curve runs from M’s lower point toward V and ends at W₂.</li>
+<li><b>T and H, the blade.</b> From M’s upper point, move (−5, 2.5) to the thin tip T and (30, 1.5) to the broad end H. Widen the tip into a triangle by placing two corners half a rail stroke on either side of H, perpendicular to TH. Connect H to W₁. The lower straight rail joins M to S directly.</li>
+</ol>
+<p class="math">h = 3.5 × [1 + (1 − m) × 1.5]<br>W₁ = F − h e &nbsp; · &nbsp; W₂ = F − h v</p>
+<p>For m use the absolute slope difference. When a track is vertical, use |vᵧ / vₓ| in the horizontal template. At 45° m = 1, so h = 3.5.</p>
+<h3>Fit the long sleepers</h3>
+<p>Repeat the upper curve construction at the sleeper ends, 24.625 units out. At each sleeper’s x position read the upper outline and use the horizontal lower edge at +24.625. Beyond the curve, follow the end line across the branch. Centre the sleeper halfway between the two y values. Its length is the sum of their absolute values. All turnout sleepers remain perpendicular to the straight pair.</p>
+</section>
+<section id="slip"><small>06 / Double slips</small>
+<h2>Give the crossing a second way through</h2>
+<p>Extend the diagonal through J to the opposite side. With two eligible straight pairs you have a double slip, or <b>Doppelkreuzungsweiche (DKW)</b>. Choose the pair with the larger stored heading as the main axis. In this example that is the vertical pair.</p>
+<figure class="wide">
+<div class="controls"><label for="mirror">Diagonal</label><select id="mirror"><option value="1">Upper left to lower right</option><option value="-1">Upper right to lower left</option></select>
+<label for="route">Connections</label><select id="route"><option value="0">Straight through</option><option value="1">Change tracks</option></select></div>
+<div class="scroll"><svg id="dkw" viewBox="0 0 740 390" role="img" aria-label="A detailed vertical double slip and a numbered schematic of its two selected connections"></svg></div>
+<figcaption>Left, the rails and two frogs. Right, the same junction with routes highlighted. The coloured lines show which legs connect. They are schematic.</figcaption></figure>
+<p>Call the positive main leg <b>1</b> and its opposite <b>2</b>. For a vertical axis positive means down. Use the dot product again. The diagonal sharing side 2 becomes <b>3</b>, and its opposite becomes <b>4</b>. Mirroring the diagonal leaves these pairs of sides intact.</p>
+<p>Make all four cuts at distance L. The main anchors are ±L e and the diagonal anchors are ±L v. Keep the same diagonal perpendicular at both ends so the upper and lower rail labels stay consistent.</p>
+<p>Construct the first frog and wings as before. Rotate them half a turn around J to get the second set. In local coordinates this sends every (x, y) to (−x, −y). Join the opposite lower diagonal rail to the lower straight rail with a second curve, using the intersection of those tangents. Use the same construction at the sleeper ends for the lower outline. Now the sleepers can extend on either side.</p>
+<p class="try"><b>Test both routes.</b> Start with 1 ↔ 2 and 4 ↔ 3. Change tracks to get 1 ↔ 3 and 4 ↔ 2. In the editor, clicking on one side swaps the selected leg on that side. The sign of the click’s projection along the main axis tells the editor which side you chose.</p>
+<h3>Check your finished drawing</h3>
+<p>Follow each rail across the cut. Its endpoint and direction should match the next piece. Rotate the page, then mirror it. The cut distances, rail spacing and route pairings should still make sense. If a gap moves from one end to the other, check the leg assignments before adjusting any curve.</p>
+</section>
+</main><footer><span>GleisplanEditor · Detailed track view</span><a href="#top">Back to the beginning ↑</a></footer>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const ink='#263f41', teal='#00756c', red='#bb4426', timber='#b68963', gray='#7b9591';
+const O=[0,0], e=[1,0], half=24.625, r=half-49.25/4.7;
+const add=([x,y],[a,b],k=1)=>[x+k*a,y+k*b], mul=(v,k)=>add(O,v,k);
+const normal=([x,y])=>[-y,x], cross=([x,y],[a,b])=>x*b-y*a;
+const dir=deg=>[Math.cos(deg*Math.PI/180),Math.sin(deg*Math.PI/180)];
+const intersect=(p,u,q,v)=>add(p,u,cross(add(q,p,-1),v)/cross(u,v));
+const lerp=(a,b,t)=>add(a,add(b,a,-1),t);
+const bez=(a,b,c,t)=>lerp(lerp(a,b,t),lerp(b,c,t),t);
+const pair=(p,u,d=r)=>[add(p,normal(u),-d),add(p,normal(u),d)];
+const neg=p=>mul(p,-1);
+const round=x=>Math.round(x*1000)/1000;
+let origin,scale,svg;
+function begin(x,y,s){origin=[x,y]; scale=s; svg=''}
+function finish(id){$(id).innerHTML=svg}
+const xy=p=>add(origin,p,scale).map(round);
+function path(d,color=ink,width=2,dash=''){
+ svg+='<path d="'+d+'" stroke="'+color+'" stroke-width="'+width+'" fill="none" stroke-dasharray="'+dash+'"/>';
+}
+function line(a,b,...style){path('M'+xy(a)+'L'+xy(b),...style)}
+function guide(a,b){line(a,b,gray,1.5,'5 5')}
+function quad(a,b,c,...style){path('M'+xy(a)+'Q'+xy(b)+' '+xy(c),...style)}
+function label(p,t,dx=0,dy=0,color=ink,anchor='middle'){
+ const [x,y]=xy(p);
+ svg+='<text x="'+(x+dx)+'" y="'+(y+dy)+'" text-anchor="'+anchor+'" style="fill:'+color+'">'+t+'</text>';
+}
+function dot(p,t='',dx=0,dy=-12,color=teal){
+ const [x,y]=xy(p);
+ svg+='<circle cx="'+x+'" cy="'+y+'" r="5" stroke="white" stroke-width="1.5" fill="'+color+'"/>';
+ if(t)label(p,t,dx,dy,color);
+}
+function tie(a,b){line(a,b,timber,5.9*scale)}
+function arrow(a,b,color){
+ line(a,b,color,2.6);
+ const d=add(b,a,-1),u=mul(d,1/(scale*Math.hypot(...d)));
+ for(const sign of [-1,1])line(b,add(add(b,u,-10),normal(u),sign*5),color,2.6)
+}
+function straight(){
+ const k=+$('km').value,u=[.8,.6],n=normal(u),B=mul(u,300),P=mul(u,k);
+ $('pos').textContent=k+'  ·  P = ('+(100+.8*k)+', '+(100+.6*k)+')';
+ begin(76,66,1.3);
+ for(let i=0;i<23;i++)tie(...pair(mul(u,6.3+i*300/23),u,half));
+ pair(O,u).forEach((a,i)=>line(a,pair(B,u)[i],ink,4));
+ line(O,B,teal,1.8,'6 4');
+ dot(O,'A',-25,-4);dot(B,'B',24,12);
+ const tail=add(P,n,-37);
+ arrow(add(tail,u,-20),add(tail,u,20),teal);
+ label(tail,'u',10,-9,teal);
+ line(...pair(P,u,34),red,2.5);
+ dot(P,'P',-30,31,red);
+ const c=[362,89];
+ line(add(c,e,-53),add(c,e,53),timber,22);
+ for(const sign of [-1,1]){
+  const rail=add(c,e,sign*53*r/half);
+  line(add(rail,[0,1],-38),add(rail,[0,1],38),ink,8);
+  dot(rail,sign<0?'−r':'+r',0,-60);
+ }
+ dot(c,'P',0,35,red);
+ label(c,'49.25 across',0,80);
+ label(c,'Sleeper and rails',0,-101);
+ finish('straight');
+}
+function bend(){
+ const angle=+$('turn').value,v=dir(-angle),d=30+40*Math.sin(angle*Math.PI/360);
+ $('trim').textContent=angle+'°  ·  d = '+d.toFixed(2);
+ begin(322,237,2.1);
+ const S=[-d,0],E=mul(v,d),A=[-130,0],B=mul(v,Math.min(175,94/-v[1]));
+ for(const sign of [-1,1]){
+  const a=add(S,normal(e),sign*r),b=add(E,normal(v),sign*r),c=intersect(a,e,b,v);
+  line(add(A,normal(e),sign*r),a,ink,4);line(b,add(B,normal(v),sign*r),ink,4);
+  guide(a,c);guide(c,b);quad(a,c,b,ink,4);dot(c,'',0,0,red);
+ }
+ guide(S,O);guide(O,E);line(A,S,teal,2);line(E,B,teal,2);quad(S,O,E,teal,3);
+ dot(S,'S',-4,56);dot(E,'E',-38,-41);dot(O,'J',0,69);
+ label(A,'Incoming',46,-53);label(E,'Outgoing',105,47);
+ finish('curve');
+}
+function junction(id,branch){
+ begin(200,145,1);
+ for(const [p,t,dx,dy] of [[ [0,-94],branch?'Common':'Up',0,-16],[[0,99],branch?'Straight':'Down',0,28],
+ [branch?[-92,92]:[-125,0],branch?'Branch':'Left',-14,26]]){
+  arrow(O,p,teal);label(p,t,dx,dy);
+ }
+ if(!branch){arrow(O,[125,0],teal);label([125,0],'Right',0,26)}
+ dot(O,'J',20,-12,red);finish(id)
+}
+// Work in plan units until the final conversion to SVG coordinates.
+function turnout(angle,slip=false){
+ const v=dir(-angle).map(round);
+ let L=50;
+ do{L+=5}while(L<550 && Math.hypot(L-round(v[0]*L),round(v[1]*L))<2*half);
+ const M=[slip?-L:-50,0],S=[L,0],D=mul(v,L),C=neg(D);
+ const [mu,ml]=pair(M,e),[su,sl]=pair(S,e),[du,dl]=pair(D,v),[cu,cl]=pair(C,v);
+ const F=intersect(su,e,dl,v),U=intersect(mu,e,du,v),V=intersect(ml,e,dl,v);
+ const h=3.5*(1+(1-Math.abs(v[1]/v[0]))*1.5);
+ const W1=add(F,e,-h),W2=add(F,v,-h),K1=add(W1,v,10),K2=add(W2,e,10);
+ const T=add(mu,[-5,2.5]),H=add(mu,[30,1.5]);
+ return {slip,v,L,M,S,D,C,mu,ml,su,sl,du,dl,cu,cl,F,U,V,W1,W2,K1,K2,T,H};
+}
+function ties(g){
+ const {M,S,D,v,slip}=g;
+ const a=pair(M,e,half)[0],b=pair(D,v,half)[0],c=intersect(a,e,b,v);
+ function top(x){
+  if(x>b[0])return b[1]+(x-b[0])*v[0]/-v[1];
+  let lo=0,hi=1;
+  for(let i=0;i<24;i++){
+   const t=(lo+hi)/2;
+   if(bez(a,c,b,t)[0]<x)lo=t;else hi=t;
+  }
+  return bez(a,c,b,(lo+hi)/2)[1];
+ }
+ const span=S[0]-M[0],step=span/Math.floor(span/12.6);
+ for(let x=M[0]+6.3;x<S[0];x+=step)tie([x,top(x)],[x,slip?-top(-x):half]);
+}
+function rails(g){
+ const {slip,mu,ml,su,sl,du,dl,cu,cl,F,U,V,W1,W2,K1,K2,T,H}=g;
+ for(const [w,color] of [[3.2,ink],[1.65,'#d7dedb']]){
+  const style=[color,w*scale];
+  const rail=(a,b)=>line(a,b,...style),arc=(a,b,c)=>quad(a,b,c,...style);
+  rail(su,F);rail(F,dl);arc(mu,U,du);rail(W1,K1);rail(W2,K2);
+  if(slip){
+   rail(neg(K1),neg(W1));rail(neg(W1),sl);arc(cl,V,sl);arc(neg(W1),V,W2);
+   rail(mu,W1);rail(du,neg(W2));rail(neg(W2),neg(K2));rail(W2,cl);
+   rail(ml,neg(F));rail(neg(F),cu);arc(neg(W2),U,W1);
+  }else{
+   rail(ml,sl);arc(ml,V,W2);rail(H,W1);
+   const v=add(H,T,-1),[p,q]=pair(H,mul(v,1/Math.hypot(...v)),w/2);
+   svg+='<path fill="'+color+'" d="M'+xy(T)+'L'+xy(p)+' '+xy(q)+'Z"/>';
+  }
+ }
+}
+function anchors(){
+ const angle=+$('angle').value,g=turnout(angle),{L,M,S,D}=g;
+ $('size').textContent=angle+'°  ·  L = '+L+'  ·  gap ≈ '+Math.hypot(L-D[0],D[1]).toFixed(2);
+ const s=Math.min(3.35,601/(L+66));
+ begin(370-(L-50)*s/2,242,s);
+ if($('timber').checked)ties(g);rails(g);
+ line(M,S,teal,2,'6 4');line(O,D,teal,2,'6 4');line(D,S,red,2,'5 4');
+ dot(M,'M',-22,5);dot(S,'S',22,5);dot(D,'D',15,-15);dot(O,'J',0,26,red);
+ label(lerp(S,D,.5),'gap',35,0,red);
+ finish('switch')
+}
+function parts(){
+ const g=turnout(45),{M,S,D,mu,ml,su,du,dl,U,V,F,W1,W2,K1,K2,T,H}=g;
+ const mode=$('detail').value;
+ let note;
+ if(mode==='guides'){
+  begin(324,258,4.05);rails(g);
+  guide(mu,U);guide(U,du);guide(ml,V);guide(V,dl);guide(su,U);
+  dot(U,'U',-9,-22,red);dot(V,'V',0,28,red);dot(F,'F',10,-20,red);
+  dot(M,'M',-21,4);dot(S,'S',22,4);dot(D,'D',21,-3);
+  note='Follow each dashed tangent to its intersection. U and V steer the curves. F is where the two inner rails meet.';
+ }else if(mode==='wings'){
+  begin(352-F[0]*17,170-F[1]*17,17);rails(g);
+  guide(W1,F);guide(W2,F);
+  dot(W1,'W₁',-22,-18);dot(W2,'W₂',-12,31);dot(F,'F',17,-20,red);
+  dot(K1,'Diagonal end',55,-10);dot(K2,'Straight end',28,31);
+  note='Enlarged view of the frog. Trace the two short wings from the teal bends toward their tips.';
+ }else{
+  begin(569,260,8);rails(g);
+  dot(T,'T',-9,38,red);dot(H,'H',0,38,red);dot(mu,'Upper rail at M',-5,-31);
+  note='The thin tip starts just before the common cut. The blade widens toward H and continues to the first wing.';
+ }
+ finish('parts');$('partnote').textContent=note;
+}
+function slip(){
+ const g=turnout(45,true),sign=+$('mirror').value,change=+$('route').value==='1';
+ begin(184,195,2.35);ties(g);rails(g);
+ svg='<g transform="translate(184 195) scale('+(-sign)+' 1) rotate(90) translate(-184 -195)">'+svg+'</g>';
+ const project=([x,y])=>[sign*y,x];
+ dot(project(g.F),'F',-sign*27,6,red);dot(project(neg(g.F)),'F′',sign*27,6,red);
+ origin=[544,192];scale=1;
+ const a=[0,135],b=neg(a),c=[-sign*100,-100],d=neg(c);
+ for(const p of [a,b,c,d])line(O,p,'#c7d4ce',11);
+ if(change){quad(a,O,c,teal,5);quad(d,O,b,red,5)}
+ else {line(a,b,teal,5);line(d,c,red,5)}
+ for(const [i,p] of [a,b,c,d].entries())dot(p,String(i+1),0,p[1]>0?25:-14,(i===0||i===(change?2:1))?teal:red);
+ label(O,change?'1 ↔ 3    /    4 ↔ 2':'1 ↔ 2    /    4 ↔ 3',0,186);
+ finish('dkw');
+}
+function draw(){
+ straight();bend();junction('vertical',true);junction('crossing',false);anchors();parts();slip();
+ const g=turnout(35,true);
+ begin(0,0,1);ties(g);rails(g);
+ $('hero').innerHTML='<g transform="rotate(-9)">'+svg+'</g>';
+}
+draw();
+for(const [id,render] of Object.entries({km:straight,turn:bend,angle:anchors,timber:anchors,detail:parts,mirror:slip,route:slip})){
+ $(id).addEventListener('input',render);
+}
+</script>
+</body>
+</html>

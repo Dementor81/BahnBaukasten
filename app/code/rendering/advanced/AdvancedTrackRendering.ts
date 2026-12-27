@@ -25,10 +25,11 @@ export class AdvancedTrackRendering {
       // curve.outer.start == straight.outer.end and curve.inner.start == straight.inner.end
       // (set in AdvancedTrackCalculations.parallelOffsetLines), so we skip those duplicates.
       const straight = centerLine.sleeperOutline.straight;
-      const curve = centerLine.sleeperOutline.curve;
-      const hitPoints: any[] = [straight.outer.start, straight.outer.end];
-      if (curve) hitPoints.push(curve.outer.end, curve.inner.end);
-      hitPoints.push(straight.inner.end, straight.inner.start);
+      const startCurve = centerLine.sleeperOutline.startCurve;
+      const endCurve = centerLine.sleeperOutline.curve;
+      const hitPoints: any[] = [startCurve ? startCurve.outer.start : straight.outer.start, straight.outer.end];
+      if (endCurve) hitPoints.push(endCurve.outer.end, endCurve.inner.end);
+      hitPoints.push(straight.inner.end, startCurve ? startCurve.inner.start : straight.inner.start);
       sleepers_container.hitArea = polygonHitArea(hitPoints);
       TrackBuildInteraction.attach(sleepers_container, track);
 
@@ -98,7 +99,7 @@ export class AdvancedTrackRendering {
       r.app.renderingManager!.bindGameObjToDisplayObj(rail_shape, track);
       r._rendering.rails_container.addChild(rail_shape);
 
-      const { straight, curve } = centerLine.rails;
+      const { straight, startCurve, curve } = centerLine.rails;
 
       RAILS.forEach((rail) => {
          const st = {
@@ -116,6 +117,17 @@ export class AdvancedTrackRendering {
             .moveTo(straight.outer.start.x, straight.outer.start.y)
             .lineTo(straight.outer.end.x, straight.outer.end.y)
             .stroke(st);
+
+         if (startCurve) {
+            rail_shape
+               .moveTo(startCurve.outer.start.x, startCurve.outer.start.y)
+               .quadraticCurveTo(startCurve.outer.cp.x, startCurve.outer.cp.y, startCurve.outer.end.x, startCurve.outer.end.y)
+               .stroke(st);
+            rail_shape
+               .moveTo(startCurve.inner.start.x, startCurve.inner.start.y)
+               .quadraticCurveTo(startCurve.inner.cp.x, startCurve.inner.cp.y, startCurve.inner.end.x, startCurve.inner.end.y)
+               .stroke(st);
+         }
 
          if (curve) {
             rail_shape

@@ -1,6 +1,6 @@
 "use strict";
 
-import { Switch } from "../../switch.ts";
+import type { Switch } from "../../switch.ts";
 import { geometry, Point } from "../../tools.ts";
 import { Text } from "pixi.js";
 import type { Graphics } from "pixi.js";
@@ -30,7 +30,7 @@ function drawTaperedRailEnd(
 export class AdvancedSwitchRendering {
    constructor(readonly renderer: AdvancedRendering) {}
 
-   renderSwitch(sw: any) {
+   renderSwitch(sw: Switch) {
       const r = this.renderer;
       const switchRenderingValues = r.switchCalculations.getSwitchRenderingValues(sw);
 
@@ -54,7 +54,7 @@ export class AdvancedSwitchRendering {
       this.renderSwitchUI(sw);
    }
 
-   updateSwitch(sw: any) {
+   updateSwitch(sw: Switch) {
       const r = this.renderer;
       const rmSw = r.app.renderingManager!;
       const sleepersContainer = r._rendering.sleepers_container.children.find((c: any) => rmSw.getGameObjFromDisplayObj(c) === sw);
@@ -214,14 +214,14 @@ export class AdvancedSwitchRendering {
          rmUi.containers.ui.addChild(container);
       }
 
-      [sw.from, sw.branch].forEach((t: any) => {
+      [sw.from, sw.branch].forEach(track => {
          const arrow = gleisGraphics();
          container.addChild(arrow);
 
          drawArrow(arrow, 20, 5);
          arrow.x = sw.location.x;
          arrow.y = sw.location.y;
-         arrow.angle = Switch.findAngle(sw.location, t.end.equals(sw.location) ? t.start : t.end);
+         arrow.rotation = track.rad + (track.nodeA === sw.node ? 0 : Math.PI);
       });
    }
 }

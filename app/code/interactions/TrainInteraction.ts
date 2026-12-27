@@ -16,17 +16,24 @@ export class TrainInteraction extends ElementInteraction {
       super(start);
    }
 
+   #lastPointer: Point | null = null;
+
    protected onTap(_local: Point, e: FederatedPointerEvent): void {
       Application.getInstance().selectObject(this.train, e);
    }
 
    protected override onDragStart(): void {
       Application.getInstance().renderingManager!.canvas.style.cursor = "move";
+      this.#lastPointer = Point.fromPoint(this.start);
    }
 
-   protected override onDrag(_local: Point, e: FederatedPointerEvent): void {
+   protected override onDrag(local: Point, _e: FederatedPointerEvent): void {
       const rm = Application.getInstance().renderingManager!;
-      Train.moveTrain(this.train, e.movementX);
+      if (this.#lastPointer && this.train.track) {
+         const delta = { x: local.x - this.#lastPointer.x, y: local.y - this.#lastPointer.y };
+         Train.moveTrain(this.train, delta.x, delta.y);
+      }
+      this.#lastPointer = Point.fromPoint(local);
       rm.renderer.renderAllTrains();
    }
 

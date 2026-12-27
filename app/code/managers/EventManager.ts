@@ -2,7 +2,6 @@
 
 import { COMPUTED, CUSTOM_MOUSE_ACTION } from "../config.ts";
 import { Point, geometry } from "../tools.ts";
-import { NumberUtils } from "../utils.ts";
 import { Track } from "../track.ts";
 import { Application } from "../application.ts";
 import type { FederatedPointerEvent } from "pixi.js";
@@ -392,25 +391,21 @@ export class EventManager {
     * @returns {*} Hit information
     */
    getHitInfoForSignalPositioning(testPoint: Point): any {
+      let best: any = null;
+      let bestDistance = COMPUTED.GRID_SIZE_2;
       for (const track of Track.allTracks) {
-         if (NumberUtils.between(testPoint.x, track.start.x, track.end.x)) {
-            const distance = geometry.pointToSegmentDistance(testPoint, track.start, track.end);
-            if (distance <= COMPUTED.GRID_SIZE_2) {
-               const point = geometry.nearestPointOnLine(track.start, track.end, testPoint);
-
-               return {
-                  track: track,
-                  point: point,
-                  // `point` is constructed to lie on the segment, so its km is simply the
-                  // distance from the track start. Avoid getKmfromPoint here: its exact
-                  // pointOnLine cross-product check fails on float-rounded projections
-                  // (e.g. diagonal tracks near a switch) and would throw mid-drag.
-                  km: geometry.distance(track.start, point),
-                  above: testPoint.y < point.y,
-               };
-            }
-         }
+         const distance = geometry.pointToSegmentDistance(testPoint, track.start, track.end);
+         if (distance > bestDistance || (distance === bestDistance && best && track.id >= best.track.id)) continue;
+         const point = geometry.nearestPointOnLine(track.start, track.end, testPoint);
+         const perp = geometry.perpendicular(track.unit);
+         best = {
+            track,
+            point,
+            km: geometry.distance(track.start, point),
+            above: geometry.dotProduct({ x: testPoint.x - point.x, y: testPoint.y - point.y }, perp) < 0,
+         };
       }
+      return best ?? undefined;
    }
 
    /**

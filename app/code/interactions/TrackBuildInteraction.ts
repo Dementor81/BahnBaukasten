@@ -17,6 +17,7 @@ import { RailwayCrossingPlaceInteraction } from "./RailwayCrossingPlaceInteracti
 export class TrackBuildInteraction extends ElementInteraction {
    #nodes: Point[] = [];
    #lineShape: Graphics | null = null;
+   #closed = false;
 
    constructor(start: Point, private track: Track | null) {
       super(start);
@@ -31,6 +32,7 @@ export class TrackBuildInteraction extends ElementInteraction {
    protected override onDragStart(local: Point): void {
       const rm = Application.getInstance().renderingManager!;
       this.#nodes = [];
+      this.#closed = false;
       this.#addAnchor(Track.snapToGrid(local));
       this.#lineShape = gleisGraphics();
       rm.containers.overlay.addChild(this.#lineShape);
@@ -38,15 +40,28 @@ export class TrackBuildInteraction extends ElementInteraction {
 
    protected override onDrag(local: Point): void {
       const gridSnap = Track.snapToGrid(local);
-      let valid = Track.isValidTrackNodePoint(gridSnap, this.#nodes);
+      let valid = this.#closed || Track.isValidTrackNodePoint(gridSnap, this.#nodes);
 
-      if (geometry.distance(local, gridSnap) <= CONFIG.SNAP_TO_GRID) {
+      if (!this.#closed && geometry.distance(local, gridSnap) <= CONFIG.SNAP_TO_GRID) {
          const existingIndex = this.#nodes.findIndex((node) => node.equals(gridSnap));
-         if (existingIndex !== -1) {
+         if (existingIndex === 0 && this.#nodes.length >= 4) {
+            const previous = this.#nodes[this.#nodes.length - 1];
+            const first = this.#nodes[0];
+            const second = this.#nodes[1];
+            const incoming = Math.atan2(first.y - previous.y, first.x - previous.x);
+            const outgoing = Math.atan2(second.y - first.y, second.x - first.x);
+            const diff = Math.abs(Math.atan2(Math.sin(outgoing - incoming), Math.cos(outgoing - incoming)));
+            if (diff <= Math.PI / 4) {
+               this.#nodes.push(Point.fromPoint(first));
+               this.#closed = true;
+            } else {
+               valid = false;
+            }
+         } else if (existingIndex > 0) {
             this.#nodes = this.#nodes.slice(0, existingIndex + 1);
-         } else if (valid) {
+         } else if (existingIndex === -1 && valid) {
             this.#addAnchor(gridSnap);
-         } else {
+         } else if (!valid) {
             valid = false;
          }
       }

@@ -3,7 +3,7 @@
 import type { FederatedPointerEvent, Graphics } from "pixi.js";
 import { Application } from "../application.ts";
 import { STORAGE } from "../storage.ts";
-import type { Point } from "../tools.ts";
+import { geometry, type Point } from "../tools.ts";
 import { Track } from "../track.ts";
 import { Train } from "../train.ts";
 import { gleisGraphics } from "../pixiPrimitives.ts";
@@ -37,11 +37,14 @@ export class TrainPlaceInteraction implements PointerInteraction {
       const hit = rm.hitTest(rm.containers.tracks);
       if (hit?.label === "track") {
          const track = rm.getGameObjFromDisplayObj(hit) as Track;
-         const hitInfo = app.eventManager!.getHitInfoForSignalPositioning(local);
-         if (hitInfo) {
-            Train.addTrain(track, 3, hitInfo.km, Train.CAR_TYPES.PASSENGER);
+         const point = geometry.nearestPointOnLine(track.start, track.end, local);
+         const km = geometry.distance(track.start, point);
+         try {
+            Train.addTrain(track, 3, km, Train.CAR_TYPES.PASSENGER);
             rm.renderer.renderAllTrains();
             STORAGE.save();
+         } catch {
+            // A train that does not fit is not placed.
          }
       }
 

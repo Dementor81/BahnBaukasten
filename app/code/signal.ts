@@ -137,8 +137,11 @@ export class Signal {
          if (this.check("HPsig||master")) {
             let stop = false; // stop propagation when the receiving signal handled the dependency.
             let prevSignal: Signal | null = this;
+            const visited = new Set<Signal>([this]);
             do {
                prevSignal = this.search4Signal(prevSignal, DIRECTION.RIGHT_2_LEFT);
+               if (prevSignal && visited.has(prevSignal)) break;
+               if (prevSignal) visited.add(prevSignal);
                //if we found a signal and it has a checkSignalDependency function
                if (prevSignal && prevSignal._template!.hasDependencyHandler())
                   stop = prevSignal._template!.checkSignalDependency(prevSignal, this);
@@ -149,8 +152,11 @@ export class Signal {
          if (this.check("VRsig||slave") && this._template!.hasDependencyHandler()) {
             let stop = false;
             let nextSignal: Signal | null = this;
+            const visited = new Set<Signal>([this]);
             do {
                nextSignal = this.search4Signal(nextSignal, DIRECTION.LEFT_2_RIGHT);
+               if (nextSignal && visited.has(nextSignal)) break;
+               if (nextSignal) visited.add(nextSignal);
                if (nextSignal)
                   stop = this._template!.checkSignalDependency(this, nextSignal);
             } while (!stop && nextSignal);
@@ -183,10 +189,11 @@ export class Signal {
    }
 
    search4Signal(signal: any, dir: number, feature?: any): Signal | null {
-      if (signal._positioning.above != signal._positioning.flipped) dir *= -1;
-
       let track = signal._positioning.track;
-      let index = track.signals.indexOf(signal) + dir;
+      const downstream = dir === DIRECTION.LEFT_2_RIGHT;
+      let scanDir = signal._positioning.above != signal._positioning.flipped ? -dir : dir;
+      let index = track.signals.indexOf(signal) + scanDir;
+      const visited = new Set<string>();
 
       const check = function (pos: any) {
          return (
@@ -197,18 +204,25 @@ export class Signal {
       };
 
       while (track) {
-         while (dir == 1 ? index >= 0 && index < track.signals.length : index >= 0) {
+         const cursor = `${track.id}:${scanDir}:${index}`;
+         if (visited.has(cursor)) return null;
+         visited.add(cursor);
+         while (index >= 0 && index < track.signals.length) {
             const nextSignal = track.signals[index];
-            if (nextSignal.check(feature) && check(nextSignal._positioning)) {
+            const facing = nextSignal._positioning.above != nextSignal._positioning.flipped ? -1 : 1;
+            if (nextSignal !== signal && nextSignal.check(feature) && check(nextSignal._positioning) &&
+               facing === (downstream ? scanDir : -scanDir)) {
                return nextSignal;
-            } else index = index + dir;
+            }
+            index += scanDir;
          }
 
-         const node = dir == 1 ? track.nodeB : track.nodeA;
-         track = railNetwork.nextTrack(track, node);
-         if (track) {
-            index = dir == DIRECTION.LEFT_2_RIGHT ? 0 : track.signals.length - 1;
-         }
+         const node = scanDir === 1 ? track.nodeB : track.nodeA;
+         const next = railNetwork.nextTrack(track, node);
+         if (!next) return null;
+         scanDir = next.nodeA === node ? 1 : -1;
+         track = next;
+         index = scanDir === 1 ? 0 : track.signals.length - 1;
       }
       return null;
    }

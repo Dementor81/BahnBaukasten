@@ -230,11 +230,23 @@ export class RailNetwork {
       if (incident.length <= 1) return null;
       if (incident.length === 2) {
          const other = incident[0] === track ? incident[1] : incident[0];
-         const angle = Switch.getAngleBetweenTracks(track, other);
-         return angle && angle > 90 ? other : null;
+         const angle = geometry.calculateAngle(node.location, track.otherNode(node).location, other.otherNode(node).location);
+         return angle >= 90 - 1e-6 ? other : null;
       }
       const sw = node.switchView;
-      if (!sw) return null;
+      if (!sw) {
+         const incoming = track.otherNode(node).location;
+         const inX = node.x - incoming.x;
+         const inY = node.y - incoming.y;
+         const through = incident.filter((candidate) => {
+            if (candidate === track) return false;
+            const far = candidate.otherNode(node);
+            const outX = far.x - node.x;
+            const outY = far.y - node.y;
+            return inX * outY === inY * outX && inX * outX + inY * outY > 0;
+         });
+         return through.length === 1 ? through[0] : null;
+      }
       const chosen = node.selected[track.id];
       if (chosen != null) return this.#tracks.get(chosen) ?? null;
       for (const [entry, exit] of Object.entries(node.selected)) {
@@ -245,13 +257,14 @@ export class RailNetwork {
 
    refreshNode(node: Node): void {
       this.#pruneSelected(node);
-      const tracks = this.edgesAt(node);
-      if (tracks.length >= 3 && tracks.length <= 4 && Switch.isValidSwitch(node.location, tracks)) {
-         if (!node.switchView) {
-            node.switchView = new Switch(node);
+      const tracks = Switch.resolveTracks(node.location, this.edgesAt(node));
+      if (tracks) {
+         if (node.switchView) {
+            node.switchView.bind(tracks);
+         } else {
+            node.switchView = new Switch(node, tracks);
             Switch.allSwitches.push(node.switchView);
          }
-         node.switchView.bind(tracks);
       } else if (node.switchView) {
          ArrayUtils.remove(Switch.allSwitches, node.switchView);
          node.switchView = null;

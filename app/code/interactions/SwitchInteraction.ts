@@ -3,7 +3,7 @@
 import type { Container, FederatedPointerEvent } from "pixi.js";
 import { Application } from "../application.ts";
 import type { Point } from "../tools.ts";
-import { Switch } from "../switch.ts";
+import type { Switch } from "../switch.ts";
 import { PointerInteractionAttachment } from "./attachPointerInteraction.ts";
 import type { PointerInteraction } from "./PointerInteraction.ts";
 
@@ -17,7 +17,7 @@ export class SwitchInteraction implements PointerInteraction {
 
    onUp(local: Point, _e: FederatedPointerEvent): void {
       const rm = Application.getInstance().renderingManager!;
-      Switch.switch_A_Switch(this.sw, local.x);
+      this.sw.toggle(local);
       rm.renderer.renderSwitchUI(this.sw);
       rm.update();
    }

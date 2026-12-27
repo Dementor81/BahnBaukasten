@@ -14,10 +14,23 @@ export class AdvancedSleeperRendering {
    constructor(readonly renderer: AdvancedRendering) {}
 
    drawTrackSleepers(centerLine: any, container: any) {
+      if (centerLine.startCurve) {
+         this.drawSleepersAlongCurve(
+            centerLine.startCurve.start,
+            centerLine.startCurve.end,
+            centerLine.startCurve.controlPoint,
+            container
+         );
+      }
       this.drawSleepersAlongStraight(centerLine.track, centerLine.start, centerLine.straightEnd, container);
 
-      if (centerLine.rails.curve) {
-         this.drawSleepersAlongCurve(centerLine.straightEnd, centerLine.curveEnd, centerLine.controlPoint, container);
+      if (centerLine.endCurve) {
+         this.drawSleepersAlongCurve(
+            centerLine.endCurve.start,
+            centerLine.endCurve.end,
+            centerLine.endCurve.controlPoint,
+            container
+         );
       }
    }
 
@@ -30,23 +43,41 @@ export class AdvancedSleeperRendering {
       skipLast = false
    ) {
       const r = this.renderer;
-      const steps = Math.floor((geometry.distance(startPoint, endPoint) * 1.11) / r.sleeperIntervall);
-      const step = 1 / steps;
-      let t = 0.25 / steps,
-         point,
-         angle;
+      const curveSamples = 64;
+      const samples = [{ t: 0, point: startPoint, distance: 0 }];
+      let totalLength = 0;
+      let previousPoint = startPoint;
+      for (let sample = 1; sample <= curveSamples; sample++) {
+         const t = sample / curveSamples;
+         const point = geometry.getPointOnCurve(t, startPoint, controlPoint, endPoint);
+         totalLength += geometry.distance(previousPoint, point);
+         samples.push({ t, point, distance: totalLength });
+         previousPoint = point;
+      }
+
+      const steps = Math.floor(totalLength / r.sleeperIntervall);
+      if (steps <= 0) return;
+      const adjustedInterval = totalLength / steps;
 
       for (let i = 0; i < steps; i++) {
          if ((skipFirst && i === 0) || (skipLast && i === steps - 1)) {
-            t += step;
             continue;
          }
 
-         point = geometry.getPointOnCurve(t, startPoint, controlPoint, endPoint);
-         angle = geometry.getDegreeOfTangentOnCurve(t, startPoint, controlPoint, endPoint);
+         const targetDistance = (i + 0.5) * adjustedInterval;
+         let sampleIndex = 1;
+         while (sampleIndex < samples.length - 1 && samples[sampleIndex].distance < targetDistance) {
+            sampleIndex++;
+         }
+         const before = samples[sampleIndex - 1];
+         const after = samples[sampleIndex];
+         const segmentLength = after.distance - before.distance;
+         const segmentProgress = segmentLength === 0 ? 0 : (targetDistance - before.distance) / segmentLength;
+         const t = before.t + (after.t - before.t) * segmentProgress;
+         const point = geometry.getPointOnCurve(t, startPoint, controlPoint, endPoint);
+         const angle = geometry.getDegreeOfTangentOnCurve(t, startPoint, controlPoint, endPoint);
 
          this.drawSleeper(i, point.x, point.y, angle, container);
-         t += step;
       }
    }
 
@@ -167,13 +198,7 @@ export class AdvancedSleeperRendering {
       }
 
       const deg = sw.track1.deg;
-
-      this.drawSleepersOnThreeWaySwitch(sw, switchRenderingValues, container, deg);
-   }
-
-   drawSleepersOnThreeWaySwitch(_sw: any, switchRenderingValues: any, container: any, deg: number) {
-      const r = this.renderer;
-      const sleepers = r.switchCalculations.getSleepersRenderingValues(_sw, switchRenderingValues);
+      const sleepers = r.switchCalculations.getSleepersRenderingValues(switchRenderingValues);
       const worldSleepers = r.switchCalculations.transformSwitchParameterToWorld(
          sleepers,
          switchRenderingValues.localFrame

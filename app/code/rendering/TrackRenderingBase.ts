@@ -135,10 +135,9 @@ export abstract class TrackRenderingBase {
       return geometry.doLineSegmentsIntersect(p1, p2, track.start, track.end);
    }
 
-   switchInRect(sw: any, rect: { left: number; top: number; right: number; bottom: number }): boolean {
+   switchInRect(sw: Switch, rect: { left: number; top: number; right: number; bottom: number }): boolean {
       if (this.pointInRect(sw.location, rect)) return true;
-      const tracks = [sw.track1, sw.track2, sw.track3, sw.track4].filter((t: any) => t);
-      return tracks.some((track: any) => this.trackInRect(track, rect));
+      return sw.tracks.some(track => this.trackInRect(track, rect));
    }
 
    /** Remove every direct child of `parent` bound to `domain` (one rendered track/switch). */

@@ -1,7 +1,7 @@
 "use strict";
 
-import { Track } from "../../track.ts";
-import { Switch } from "../../switch.ts";
+import type { Track } from "../../track.ts";
+import type { Switch } from "../../switch.ts";
 import { geometry, Point, V2 } from "../../tools.ts";
 import { CONFIG } from "../../config.ts";
 import {
@@ -12,44 +12,27 @@ import {
 import type { AdvancedRendering } from "./AdvancedRendering.ts";
 
 export class AdvancedSwitchCalculations {
-   constructor(readonly renderer: AdvancedRendering) {}
+   readonly renderer: AdvancedRendering;
 
-   getSwitchLocalFrame(sw: Switch) {
-      let spine = sw.track1!.unit;
-      if (spine.x < 0 || (spine.x === 0 && spine.y < 0)) {
-         spine = new V2(new Point(-spine.x, -spine.y));
-      }
-      const rotation = Math.atan2(spine.y, spine.x);
-      const cos = Math.cos(rotation);
-      const sin = Math.sin(rotation);
-
-      let mirrorX = false;
-      let mirrorY = false;
-      if (sw.type === Switch.SWITCH_TYPE.TO_RIGHT) {
-         mirrorY = true;
-      } else if (sw.type === Switch.SWITCH_TYPE.FROM_LEFT) {
-         mirrorX = true;
-      } else if (sw.type === Switch.SWITCH_TYPE.FROM_RIGHT) {
-         mirrorX = true;
-         mirrorY = true;
-      }
-
-      const mirrorSignX = mirrorX ? -1 : 1;
-      const mirrorSignY = mirrorY ? -1 : 1;
-
-      return {
-         origin: Point.fromPoint(sw.location),
-         cos,
-         sin,
-         mirrorSignX,
-         mirrorSignY,
-      };
+   constructor(renderer: AdvancedRendering) {
+      this.renderer = renderer;
    }
 
-   toLocalVector(vector: any, frame: any): V2 {
-      const rotatedX = frame.cos * vector.x + frame.sin * vector.y;
-      const rotatedY = -frame.sin * vector.x + frame.cos * vector.y;
-      return new V2(new Point(Math.abs(rotatedX), -Math.abs(rotatedY)));
+   private getSwitchLocalFrame(sw: Switch) {
+      const { cos, sin } = sw.track1;
+      const branch = sw.directions[2];
+      const x = cos * branch.x + sin * branch.y;
+      const y = -sin * branch.x + cos * branch.y;
+
+      // The drawing template always diverges toward positive x and negative y.
+      return {
+         origin: sw.location,
+         cos,
+         sin,
+         mirrorSignX: x < 0 ? -1 : 1,
+         mirrorSignY: y > 0 ? -1 : 1,
+         curvedUnit: new V2(new Point(Math.abs(x), -Math.abs(y))),
+      };
    }
 
    toWorldPoint(localPoint: any, frame: any) {
@@ -100,7 +83,7 @@ export class AdvancedSwitchCalculations {
       };
    }
 
-   getSleepersRenderingValues(sw: Switch, switchRenderingValues: any): { position: Point, length: number }[] {
+   getSleepersRenderingValues(switchRenderingValues: any): { position: Point, length: number }[] {
       const r = this.renderer;
       const { maintrack, straightBranch, curvedBranch, curvedBranch2 } = switchRenderingValues.branches;
       const branchSize = switchRenderingValues.branchSize;
@@ -134,7 +117,7 @@ export class AdvancedSwitchCalculations {
       while (x < branchSize) {
          const y_upper = geometry.getBezierYAtX(x, maintrack.sleepers.upper, sleeperCurveControlPoints.upper!, curvedBranch.sleepers.upper)
             ?? geometry.getLinearYAtX(x, curvedBranch.sleepers.upper, curvedBranch.sleepers.lower);
-         const y_lower = sw.type === Switch.SWITCH_TYPE.DKW && sleeperCurveControlPoints.lower
+         const y_lower = sleeperCurveControlPoints.lower
             ? (geometry.getBezierYAtX(x, curvedBranch2.sleepers.lower, sleeperCurveControlPoints.lower, straightBranch.sleepers.lower)
                ?? geometry.getLinearYAtX(x, curvedBranch2.sleepers.lower, curvedBranch2.sleepers.upper))
             : r.schwellenHöhe_2;
@@ -166,15 +149,20 @@ export class AdvancedSwitchCalculations {
    }
 
    getBranchSize(sw: Switch, track: Track | null = null): number {
+      if (!sw.track4 && track === sw.track1) return CONFIG.GRID_SIZE;
+      return this.branchSizeFor(this.getSwitchLocalFrame(sw).curvedUnit);
+   }
+
+   private branchSizeFor(branchUnit: V2): number {
       const r = this.renderer;
-      if (track === sw.track1 && sw.type !== Switch.SWITCH_TYPE.DKW) return CONFIG.GRID_SIZE;
+      const spineUnit = new V2(new Point(1, 0));
       let size = CONFIG.GRID_SIZE;
       let distance = 0;
       let iteration = 0;
       while (distance < r.schwellenHöhe && iteration < 100) {
          size += 5;
          iteration++;
-         distance = geometry.distance(sw.location.add(geometry.multiply(sw.track2!.unit, size)), sw.location.add(geometry.multiply(sw.track3!.unit, size)));
+         distance = geometry.distance(spineUnit.multiply(size), branchUnit.multiply(size));
       }
       return size;
    }
@@ -182,17 +170,20 @@ export class AdvancedSwitchCalculations {
    getSwitchRenderingValues(sw: Switch) {
       const localFrame = this.getSwitchLocalFrame(sw);
       const spineUnit = new V2(new Point(1, 0));
-      const branchSize = this.getBranchSize(sw);
-      const maintrack = this.getSwitchBranchRenderingValues(spineUnit, new Point(sw.type !== Switch.SWITCH_TYPE.DKW ? -CONFIG.GRID_SIZE : -branchSize, 0));
+      const { curvedUnit } = localFrame;
+      const branchSize = this.branchSizeFor(curvedUnit);
+      const maintrack = this.getSwitchBranchRenderingValues(spineUnit, new Point(sw.track4 ? -branchSize : -CONFIG.GRID_SIZE, 0));
       const straightBranch = this.getSwitchBranchRenderingValues(spineUnit, new Point(branchSize, 0));
 
-      const curvedUnit = this.toLocalVector(sw.tracks[2]!.unit, localFrame);
       const curvedBranch = this.getSwitchBranchRenderingValues(curvedUnit, curvedUnit.multiply(branchSize));
 
       let curvedBranch2 = null;
       if (sw.track4) {
-         const unit = this.toLocalVector(sw.track4.unit, localFrame);
-         curvedBranch2 = this.getSwitchBranchRenderingValues(unit, unit.multiply(-branchSize));
+         // Keep both crossing branches in the same local orientation. The
+         // second branch is the opposite half of the same straight track, so
+         // its anchor is behind the switch while its rail sides stay aligned
+         // with curvedBranch.
+         curvedBranch2 = this.getSwitchBranchRenderingValues(curvedUnit, curvedUnit.multiply(-branchSize));
       }
 
       const branches = { maintrack, straightBranch, curvedBranch, curvedBranch2 };
@@ -228,18 +219,21 @@ export class AdvancedSwitchCalculations {
          )!;
       }
 
-      const wingRailUpper = frog.add(new Point(-SWITCH_WING_RAIL_THICKNESS * (1 + SWITCH_WING_RAIL_SLOPE_FACTOR - Math.abs(sw.slope) * SWITCH_WING_RAIL_SLOPE_FACTOR), 0));
+      const spread = Math.abs(sw.track3.slope - sw.track2.slope);
+      const slope = Number.isFinite(spread) ? spread : Math.abs(curvedUnit.y / curvedUnit.x);
+      const offset = SWITCH_WING_RAIL_THICKNESS * (1 + (1 - slope) * SWITCH_WING_RAIL_SLOPE_FACTOR);
+      const wingRailUpper = frog.add(new Point(-offset, 0));
       const wingRail = {
          upper: wingRailUpper,
          upperEnd: wingRailUpper.add(geometry.multiply(curvedBranch.unit, SWITCH_WING_RAIL_LENGTH)),
-         lower: frog.sub(geometry.multiply(curvedBranch.unit, SWITCH_WING_RAIL_THICKNESS * (1 + SWITCH_WING_RAIL_SLOPE_FACTOR - Math.abs(sw.slope) * SWITCH_WING_RAIL_SLOPE_FACTOR))),
+         lower: frog.sub(geometry.multiply(curvedBranch.unit, offset)),
          lowerEnd: new Point(0, 0),
       };
       wingRail.lowerEnd = wingRail.lower.add(geometry.multiply(straightBranch.unit, SWITCH_WING_RAIL_LENGTH));
 
       let frog2: Point | null = null;
       let wingRail2: { upper: Point; upperEnd: Point; lower: Point; lowerEnd: Point } | null = null;
-      if (sw.type === Switch.SWITCH_TYPE.DKW) {
+      if (sw.track4) {
          frog2 = frog.mirror();
          wingRail2 = {
             upper: wingRail.upper.mirror(),

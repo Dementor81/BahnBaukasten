@@ -16,14 +16,8 @@ export class Track {
       if (!nodes || nodes.length === 0) return true;
       const lastNode = nodes[nodes.length - 1];
       if (p.equals(lastNode)) return true;
-      if (p.x === lastNode.x && p.y != lastNode.y) return false;
-
       if (nodes.length >= 2) {
          const secondLastNode = nodes[nodes.length - 2];
-         const xDirection = Math.sign(lastNode.x - secondLastNode.x);
-         const newXDirection = Math.sign(p.x - lastNode.x);
-         if (xDirection !== 0 && newXDirection !== xDirection) return false;
-
          const v1 = { x: lastNode.x - secondLastNode.x, y: lastNode.y - secondLastNode.y };
          const v2 = { x: p.x - lastNode.x, y: p.y - lastNode.y };
          const angle1 = Math.atan2(v1.y, v1.x);

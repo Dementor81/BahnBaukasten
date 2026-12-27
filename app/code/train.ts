@@ -13,8 +13,11 @@ import { CouplingPointInteraction } from "./interactions/CouplingPointInteractio
 import { DecouplingPointInteraction } from "./interactions/DecouplingPointInteraction.ts";
 import { Application } from "./application.ts";
 import { railNetwork } from "./railNetwork.ts";
+import { TrackTraveller, type TrackCursor } from "./TrackTraveller.ts";
 
 export class Train {
+   // Local direction from the first car toward the last, independent of drag direction.
+   static #travelSign = new WeakMap<Train, TrackCursor["direction"]>();
    static allTrains: Train[] = [];
    static nextId: number = 0;
    static movingTrains: Set<Train> = new Set(); // To track which trains are currently moving
@@ -270,86 +273,48 @@ export class Train {
       STORAGE.save();
    }
 
-   /**
-    * Resolves a target position on a track, carrying the overshoot across consecutive
-    * tracks until it lands on a valid segment. Returns null if the position cannot be
-    * placed (dead end / no continuation), so the caller can abort instead of writing an
-    * out-of-range km (which would throw "Km exceeds track length").
-    */
-   static #resolvePosition(track: Track, pos: number): { track: Track; pos: number } | null {
-      let current = track;
-      let km = pos;
-      let guard = 0;
-      while (km < 0 || km > current.length) {
-         // Safety valve for pathological layouts (e.g. cycles): give up instead of looping forever.
-         if (++guard > 64) return null;
-         const forward = km > current.length;
-         const next = railNetwork.nextTrack(current, forward ? current.nodeB : current.nodeA);
-         if (!next) return null;
-         km = forward ? km - current.length : next.length + km;
-         current = next;
-      }
-      return { track: current, pos: km };
+   static #cursor(car: Train): TrackCursor | null {
+      if (!car.track || car.pos == null) return null;
+      return { track: car.track, km: car.pos, direction: Train.#travelSign.get(car) ?? 1 };
    }
 
-   /**
-    * Computes where every car of the train would end up for a given movement, without
-    * mutating any state. Returns null if the move is not possible (a car would run off the
-    * end of a track with no continuation, or the track is vertical and horizontal movement
-    * is undefined). Planning first lets moveTrain commit atomically or not at all.
-    */
-   static #computeMovePlan(train: Train, movementX: number): { car: Train; track: Track; pos: number }[] | null {
-      const app = Application.getInstance();
+   /** Project once at the grabbed car, then plan every placement before committing. */
+   static #computeMovePlan(train: Train, movementX: number, movementY: number) {
+      const grabbed = Train.#cursor(train);
+      const first = train.getLocomotive();
+      const start = Train.#cursor(first);
+      if (!grabbed || !start) return null;
 
-      // Find the head of the train (first car with no front coupling)
-      let firstCar = train;
-      while (firstCar.trainCoupledFront != null) {
-         firstCar = firstCar.trainCoupledFront;
+      const traveller = new TrackTraveller(railNetwork);
+      const distance = TrackTraveller.project(grabbed, movementX, movementY);
+      let cursor = traveller.advance(start, distance);
+      if (!cursor) return null;
+      const plan = [{ car: first, cursor }];
+      for (let car = first.trainCoupledBack; car; car = car.trainCoupledBack) {
+         if (!car.track || car.pos == null) return null;
+         const previous = plan[plan.length - 1].car;
+         const gap = previous.length / 2 + Train.CAR_SPACING + car.length / 2;
+         cursor = traveller.advance(cursor, gap);
+         if (!cursor) return null;
+         plan.push({ car, cursor });
       }
-
-      const cars: Train[] = [];
-      for (let car: Train | null = firstCar; car != null; car = car.trainCoupledBack) {
-         if (car.track == null || car.pos == null) return null;
-         cars.push(car);
-      }
-
-      // Horizontal pointer movement maps onto the track via the track's x-direction cosine.
-      // A (near-)vertical track has no well-defined horizontal movement.
-      const cos = cars[0].track!.cos;
-      if (Math.abs(cos) < 1e-9) return null;
-
-      const plan: { car: Train; track: Track; pos: number }[] = [];
-      let currentTrack: Track = cars[0].track!;
-      let new_pos = cars[0].pos! + movementX / app.renderingManager!.viewport.scale.x / cos;
-
-      for (let i = 0; i < cars.length; i++) {
-         if (i > 0) {
-            // Keep the coupling offset to the car in front (half lengths + gap)
-            const prev = plan[i - 1];
-            new_pos = prev.pos + prev.car.length / 2 + Train.CAR_SPACING + cars[i].length / 2;
-            currentTrack = prev.track;
-         }
-         const resolved = Train.#resolvePosition(currentTrack, new_pos);
-         if (!resolved) return null;
-         plan.push({ car: cars[i], track: resolved.track, pos: resolved.pos });
-      }
-
       return plan;
    }
 
-   static moveTrain(train: Train, movementX: number): boolean {
+   static moveTrain(train: Train, movementX: number, movementY = 0): boolean {
       // Plan first, then commit — the train is never left half-moved.
-      const plan = Train.#computeMovePlan(train, movementX);
+      const plan = Train.#computeMovePlan(train, movementX, movementY);
       if (!plan) return false;
-      for (const placement of plan) {
-         placement.car.track = placement.track;
-         placement.car.pos = placement.pos;
+      for (const { car, cursor } of plan) {
+         car.track = cursor.track;
+         car.pos = cursor.km;
+         Train.#travelSign.set(car, cursor.direction);
       }
       return true;
    }
 
-   static movementPossible(train: Train, movementX: number): boolean {
-      return Train.#computeMovePlan(train, movementX) != null;
+   static movementPossible(train: Train, movementX: number, movementY = 0): boolean {
+      return Train.#computeMovePlan(train, movementX, movementY) != null;
    }
 
    static FromObject(o: any): Train {
@@ -784,9 +749,11 @@ export class Train {
       for (const train of Train.movingTrains) {
          // Calculate movement amount based on direction and speed
          const movementAmount = (train as any).movementDirection * Train.MOVEMENT_SPEED;
+         const track = train.track;
 
          // Move the train; it stops if it cannot continue (dead end, etc.)
-         if (Train.moveTrain(train.getLocomotive(), movementAmount)) {
+         const direction = Train.#travelSign.get(train.getLocomotive()) ?? 1;
+         if (track && Train.moveTrain(train.getLocomotive(), track.unit.x * movementAmount * direction, track.unit.y * movementAmount * direction)) {
             needsUpdate = true;
          } else {
             Train.stopTrain(train);
