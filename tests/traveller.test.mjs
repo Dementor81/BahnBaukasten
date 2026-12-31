@@ -27,6 +27,7 @@ const { railNetwork } = await import("../app/code/railNetwork.ts");
 const { Train } = await import("../app/code/train.ts");
 const { Track } = await import("../app/code/track.ts");
 const { Signal } = await import("../app/code/signal.ts");
+const { AdvancedTrackCalculations } = await import("../app/code/rendering/advanced/AdvancedTrackCalculations.ts");
 hooks.deregister();
 
 for (const exit of ["A", "B"]) {
@@ -59,6 +60,37 @@ function edge(x1, y1, x2, y2) {
    const node = (x, y) => railNetwork.getOrCreateNode(new Point(x, y));
    return railNetwork.addEdge(node(x1, y1), node(x2, y2));
 }
+
+test("orthogonal crossings join both rail pairs and reserve one sleeper length regardless of build order", (t) => {
+   t.after(() => railNetwork.clear());
+   const renderer = new AdvancedTrackCalculations({ rail_distance: 14, schwellenHöhe_2: 25 });
+   for (const verticalFirst of [true, false]) {
+      railNetwork.clear();
+      const x = 300;
+      const paths = [
+         [new Point(x - 200, 0), new Point(x + 200, 0)],
+         [new Point(x, -200), new Point(x, 200)],
+      ];
+      if (verticalFirst) paths.reverse();
+      for (const path of paths) railNetwork.addPath(path);
+      const node = railNetwork.nodeAt(new Point(x, 0));
+      assert.equal(railNetwork.degree(node), 4);
+      assert.equal(node.switchView, null);
+      for (const track of railNetwork.edgesAt(node)) {
+         const line = renderer.calculateTrackPoints(track);
+         const atStart = track.nodeA === node;
+         const vertical = track.vector.x === 0;
+         assert.deepEqual(atStart ? line.start : line.straightEnd, node.location);
+         assert.equal(atStart ? line.sleeperStartInset : line.sleeperEndInset, vertical ? 25 : 0);
+         assert.equal(atStart ? line.sleeperEndInset : line.sleeperStartInset, 0);
+         const opposite = renderer.calculateTrackPoints(track.connectionAt(node));
+         for (const rail of ["inner", "outer"]) {
+            assert.deepEqual(line.rails.straight[rail][atStart ? "start" : "end"],
+               opposite.rails.straight[rail][atStart ? "end" : "start"]);
+         }
+      }
+   }
+});
 
 test("vertical switch selects straight or B-to-B branch and follows the mouse on reversal", () => {
    const stem = edge(0, 0, 0, 100);

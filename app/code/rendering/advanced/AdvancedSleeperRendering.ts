@@ -22,7 +22,7 @@ export class AdvancedSleeperRendering {
             container
          );
       }
-      this.drawSleepersAlongStraight(centerLine.track, centerLine.start, centerLine.straightEnd, container);
+      this.drawSleepersAlongStraight(centerLine, container);
 
       if (centerLine.endCurve) {
          this.drawSleepersAlongCurve(
@@ -81,20 +81,20 @@ export class AdvancedSleeperRendering {
       }
    }
 
-   drawSleepersAlongStraight(track: any, startPoint: any, endPoint: any, container: any) {
+   drawSleepersAlongStraight(centerLine: any, container: any) {
+      const { track, start: startPoint, straightEnd, sleeperStartInset, sleeperEndInset } = centerLine;
       const r = this.renderer;
-      const l = geometry.distance(startPoint, endPoint);
+      const l = geometry.distance(startPoint, straightEnd) - sleeperStartInset - sleeperEndInset;
       const amount = Math.floor(l / r.sleeperIntervall);
       if (amount <= 0) return;
 
-      const remainingSpace = l % r.sleeperIntervall;
-      const adjustedInterval = r.sleeperIntervall + remainingSpace / amount;
+      const adjustedInterval = l / amount;
       const crossingRanges = RailwayCrossing.rangesForTrack(track);
 
       const step_x = track.cos * adjustedInterval;
       const step_y = track.sin * adjustedInterval;
 
-      const startOffset = r.sleeperIntervall / 2;
+      const startOffset = sleeperStartInset + (sleeperStartInset || sleeperEndInset ? adjustedInterval : r.sleeperIntervall) / 2;
       let x = startPoint.x + track.cos * startOffset;
       let y = startPoint.y + track.sin * startOffset;
 

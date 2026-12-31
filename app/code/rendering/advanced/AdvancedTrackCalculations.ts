@@ -1,5 +1,7 @@
 "use strict";
 
+import { railNetwork } from "../../railNetwork.ts";
+import type { Node } from "../../node.ts";
 import { Track } from "../../track.ts";
 import { Switch } from "../../switch.ts";
 import { geometry } from "../../tools.ts";
@@ -13,13 +15,20 @@ import {
 import type { AdvancedRendering } from "./AdvancedRendering.ts";
 
 export class AdvancedTrackCalculations {
-   constructor(readonly renderer: AdvancedRendering) {}
+   readonly renderer: AdvancedRendering;
+
+   constructor(renderer: AdvancedRendering) {
+      this.renderer = renderer;
+   }
 
    /**
     * Angle-aware ideal curve length at a Track-Track joint.
-    * 0 turn (straight continuation) -> TRACK_CURVE_MIN_SIZE; 90° kink -> + TRACK_CURVE_ANGLE_FACTOR.
+    * Straight continuations meet at the node. Only turns need room for a curve.
     */
    private getJointCurveBaseSize(track: Track, side: "start" | "end", nextTrack: Track): number {
+      const a = track.vector, b = nextTrack.vector;
+      if (a.x * b.y === a.y * b.x) return 0;
+
       const location = side === "start" ? track.start : track.end;
       const trackOutward = side === "start" ? track.unit : track.unit.invert();
       const nextOutward = nextTrack.start.equals(location) ? nextTrack.unit : nextTrack.unit.invert();
@@ -52,7 +61,17 @@ export class AdvancedTrackCalculations {
       return ideal * (available / (ideal + otherIdeal));
    }
 
-   calculateTrackPoints(track: any) {
+   // Keep the shallower route's sleepers across the whole crossing, independent of build order.
+   private sleeperInset(track: Track, node: Node, through: Track | Switch | null): number {
+      if (!(through instanceof Track) || railNetwork.degree(node) !== 4) return 0;
+      const [a, b] = railNetwork.edgesAt(node).filter(edge => edge !== track && edge !== through);
+      if (geometry.dotProduct(track.vector, a.vector) !== 0 || a.connectionAt(node) !== b) return 0;
+      const { x, y } = track.vector;
+      const steeper = Math.abs(y) > Math.abs(x) || (Math.abs(y) === Math.abs(x) && x * y > 0);
+      return steeper ? this.renderer.schwellenHöhe_2 : 0;
+   }
+
+   calculateTrackPoints(track: Track) {
       const startConnection = track.connectionAt(track.nodeA);
       const endConnection = track.connectionAt(track.nodeB);
 
@@ -64,6 +83,7 @@ export class AdvancedTrackCalculations {
       // joint. If both tracks use the joint as nodeA, choose one owner by id
       // and render the curve at this track's start instead.
       if (
+         startOffset > 0 &&
          startConnection instanceof Track &&
          startConnection.start.equals(track.start) &&
          track.id < startConnection.id
@@ -95,7 +115,7 @@ export class AdvancedTrackCalculations {
          const endOffset = this.getTrackEndOffset(track, "end");
          straightEndPoint = track.end.sub(geometry.multiply(track.unit, endOffset));
 
-         if (endConnection instanceof Track) {
+         if (endOffset > 0 && endConnection instanceof Track) {
             const nextSide = endConnection.start.equals(track.end) ? "start" : "end";
             const nextUnit = nextSide === "start"
                ? endConnection.unit
@@ -123,6 +143,8 @@ export class AdvancedTrackCalculations {
          track,
          start: startPoint,
          straightEnd: straightEndPoint,
+         sleeperStartInset: this.sleeperInset(track, track.nodeA, startConnection),
+         sleeperEndInset: this.sleeperInset(track, track.nodeB, endConnection),
          unit: track.unit,
          startCurve,
          endCurve,
