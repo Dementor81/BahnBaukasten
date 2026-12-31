@@ -5,7 +5,6 @@ import { Application } from "../application.ts";
 import { COLORS, CONFIG, CUSTOM_MOUSE_ACTION } from "../config.ts";
 import { EditorCommitter } from "../editorCommitter.ts";
 import { geometry, Point } from "../tools.ts";
-import { ArrayUtils } from "../utils.ts";
 import { Track } from "../track.ts";
 import { railNetwork } from "../railNetwork.ts";
 import { gleisGraphics } from "../pixiPrimitives.ts";
@@ -13,14 +12,14 @@ import { BasicRendering } from "../rendering/BasicRendering.ts";
 import { PointerInteractionAttachment } from "./attachPointerInteraction.ts";
 import { ElementInteraction } from "./ElementInteraction.ts";
 import { RailwayCrossingPlaceInteraction } from "./RailwayCrossingPlaceInteraction.ts";
-/** Tap to select/deselect; drag to place new track nodes on the grid. */
+/** Tap to select/deselect; drag to preview one segment and release to build it. */
 export class TrackBuildInteraction extends ElementInteraction {
-   #nodes: Point[] = [];
+   readonly #origin: Point;
    #lineShape: Graphics | null = null;
-   #closed = false;
 
    constructor(start: Point, private track: Track | null) {
       super(start);
+      this.#origin = Track.snapToGrid(start);
    }
 
    protected onTap(_local: Point, e: FederatedPointerEvent): void {
@@ -29,90 +28,42 @@ export class TrackBuildInteraction extends ElementInteraction {
       else app.selectObject();
    }
 
-   protected override onDragStart(local: Point): void {
+   protected override onDragStart(): void {
       const rm = Application.getInstance().renderingManager!;
-      this.#nodes = [];
-      this.#closed = false;
-      this.#addAnchor(Track.snapToGrid(local));
       this.#lineShape = gleisGraphics();
       rm.containers.overlay.addChild(this.#lineShape);
    }
 
-   protected override onDrag(local: Point): void {
-      const gridSnap = Track.snapToGrid(local);
-      let valid = this.#closed || Track.isValidTrackNodePoint(gridSnap, this.#nodes);
-
-      if (!this.#closed && geometry.distance(local, gridSnap) <= CONFIG.SNAP_TO_GRID) {
-         const existingIndex = this.#nodes.findIndex((node) => node.equals(gridSnap));
-         if (existingIndex === 0 && this.#nodes.length >= 4) {
-            const previous = this.#nodes[this.#nodes.length - 1];
-            const first = this.#nodes[0];
-            const second = this.#nodes[1];
-            const incoming = Math.atan2(first.y - previous.y, first.x - previous.x);
-            const outgoing = Math.atan2(second.y - first.y, second.x - first.x);
-            const diff = Math.abs(Math.atan2(Math.sin(outgoing - incoming), Math.cos(outgoing - incoming)));
-            if (diff <= Math.PI / 4) {
-               this.#nodes.push(Point.fromPoint(first));
-               this.#closed = true;
-            } else {
-               valid = false;
-            }
-         } else if (existingIndex > 0) {
-            this.#nodes = this.#nodes.slice(0, existingIndex + 1);
-         } else if (existingIndex === -1 && valid) {
-            this.#addAnchor(gridSnap);
-         } else if (!valid) {
-            valid = false;
-         }
-      }
-
-      this.#drawBlueprint(!valid);
+   #endpoint(local: Point): Point | null {
+      const snapped = Track.snapToGrid(local);
+      if (snapped.equals(this.#origin) || geometry.distance(local, snapped) > CONFIG.SNAP_TO_GRID) return null;
+      return snapped;
    }
 
-   protected override onDragEnd(): void {
+   protected override onDrag(local: Point): void {
+      const endpoint = this.#endpoint(local);
+      const target = endpoint ?? local;
+      this.#lineShape?.clear()
+         .moveTo(this.#origin.x, this.#origin.y)
+         .lineTo(target.x, target.y)
+         .stroke({
+            width: BasicRendering.STROKE,
+            color: endpoint ? COLORS.DRAWING_ACTIVE : COLORS.DRAWING_INVALID,
+            cap: "round",
+            join: "round",
+         });
+   }
+
+   protected override onDragEnd(local: Point): void {
       const rm = Application.getInstance().renderingManager!;
-      if (this.#nodes.length > 0) {
-         railNetwork.addPath(this.#nodes);
+      const endpoint = this.#endpoint(local);
+      if (endpoint) {
+         railNetwork.addPath([this.#origin, endpoint]);
          rm.renderer.reDrawEverything(true);
          EditorCommitter.commit();
       }
       if (this.#lineShape) rm.containers.overlay.removeChild(this.#lineShape);
       rm.update();
-   }
-
-   #addAnchor(p: Point): void {
-      this.#nodes.push(p);
-   }
-
-   #drawBlueprint(invalid: boolean): void {
-      if (!this.#lineShape || this.#nodes.length === 0) return;
-      const shape = this.#lineShape;
-      shape.clear();
-
-      const blueprintStroke = {
-         width: BasicRendering.STROKE,
-         color: COLORS.DRAWING_BLUEPRINT,
-         cap: "round" as const,
-         join: "round" as const,
-      };
-      shape.moveTo(this.#nodes[0].x, this.#nodes[0].y);
-      for (let index = 1; index < this.#nodes.length; index++) {
-         const point = this.#nodes[index];
-         shape.lineTo(point.x, point.y);
-      }
-      shape.stroke(blueprintStroke);
-
-      const last = ArrayUtils.last(this.#nodes)!;
-      const p = Point.fromPoint(Application.getInstance().renderingManager!.viewportPointerLocal());
-      shape
-         .moveTo(last.x, last.y)
-         .lineTo(p.x, p.y)
-         .stroke({
-            width: BasicRendering.STROKE,
-            color: invalid ? COLORS.DRAWING_INVALID : COLORS.DRAWING_ACTIVE,
-            cap: "round",
-            join: "round",
-         });
    }
 
    static attach(container: any, track: Track): void {

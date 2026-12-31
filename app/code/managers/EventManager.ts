@@ -161,6 +161,11 @@ export class EventManager {
       const c = this.#mainCanvas;
       c?.addEventListener("wheel", this.#boundHandleWheelEvent!, { passive: false });
       c?.addEventListener("pointermove", this.#boundHandleCanvasPointerMove!);
+      c?.addEventListener("pointercancel", (event) => {
+         if (event.pointerType === "touch" && this.#activeInteraction instanceof TrackBuildInteraction) {
+            this.#cancelCanvasInteraction();
+         }
+      });
       c?.addEventListener("pointerenter", this.#boundSyncDrawModeCanvasCursor);
       c?.addEventListener("pointerleave", this.#boundClearCanvasCursor);
 
@@ -216,10 +221,15 @@ export class EventManager {
       this.#lastPinchDistance = distance;
       this.#lastCentroid = { x: centroidX, y: centroidY };
 
+      this.#cancelCanvasInteraction();
+   }
+
+   #cancelCanvasInteraction(): void {
       if (this.#activeInteraction) {
          this.#activeInteraction.onCancel?.();
          this.#activeInteraction = null;
          this.#app.renderingManager?.containers.overlay.removeChildren();
+         this.#app.renderingManager?.update();
       }
    }
 
@@ -293,6 +303,7 @@ export class EventManager {
    }
 
    #handleTouchEnd(event: TouchEvent): void {
+      if (event.type === "touchcancel") this.#cancelCanvasInteraction();
       if (event.touches.length < 2) {
          this.#endTwoFingerGesture();
       }
@@ -376,13 +387,17 @@ export class EventManager {
     */
    handleMouseMove(event: FederatedPointerEvent): void {
       if (this.#twoFingerGestureActive || this.#paletteDragActive) return;
-      if (!event.isPrimary || !this.#activeInteraction) return;
+      if (!this.#activeInteraction) return;
+      // Pixi's TouchEvent fallback only marks touchstart as primary.
+      if (!event.isPrimary && (event.pointerType !== "touch" || window.PointerEvent)) return;
 
       if (event.buttons === 0) return this.handleStageMouseUp(event);
 
-      const local = Point.fromPoint(this.#app.renderingManager!.viewportPointerLocal());
-      this.#activeInteraction.onMove(local, event);
-      this.#app.renderingManager?.update();
+      // Pixi dispatches moves before the canvas pointermove listener runs.
+      const rm = this.#app.renderingManager!;
+      rm.recordCanvasPointer(event.nativeEvent as MouseEvent);
+      this.#activeInteraction.onMove(Point.fromPoint(rm.viewportPointerLocal()), event);
+      rm.update();
    }
 
    /**
