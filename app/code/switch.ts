@@ -23,7 +23,7 @@ export class Switch {
       for (let i = 0; i < legs.length; i++) {
          for (let j = i + 1; j < legs.length; j++) {
             const a = legs[i].vector, b = legs[j].vector;
-            if (a.x * b.y === a.y * b.x && geometry.dotProduct(a, b) < 0) {
+            if (geometry.crossProduct(a, b) === 0 && geometry.dotProduct(a, b) < 0) {
                pairs.push([legs[i], legs[j]]);
             }
          }

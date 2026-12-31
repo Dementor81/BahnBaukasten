@@ -1,7 +1,7 @@
 "use strict";
 
 // ES6 Module imports
-import { clone } from '../tools.ts';
+import { geometry } from '../tools.ts';
 import { TextElement, VisualElement } from '../visualElement.ts';
 import { Application } from '../application.ts';
 import type { Container } from 'pixi.js';
@@ -376,7 +376,7 @@ export class SignalRenderer {
         let txt = ve.getText(signal);
         if (txt == null) return;
         if (typeof txt == "string") txt = txt.replace("-", "\n");
-        const format = clone(ve.format) as any[];
+        const format = [...ve.format];
 
         const applyFormatToText = (t: Text) => {
            const fontSize = Number(format[0]);
@@ -492,7 +492,7 @@ export class SignalRenderer {
 
          if (rotation.pivot) SignalRenderer.#applyPivot(sprite, rotation.pivot, elementName);
 
-         const targetRad = (rotation.angle * Math.PI) / 180;
+         const targetRad = geometry.degToRad(rotation.angle);
          const fromRad = state.previousRotations?.get(elementName);
          const durationMs = rotation.duration ?? DEFAULT_ROTATION_DURATION_MS;
 

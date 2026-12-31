@@ -1,8 +1,9 @@
 "use strict";
 
-import { uuidv4 } from './tools.ts';
 import * as bootstrap from 'bootstrap';
 
+
+let accordionItemId = 0;
 
 export const ui = {
     create_toggleButton: function (text: string): JQuery {
@@ -127,7 +128,7 @@ export const ui = {
      },
   
      createAccordionItem(title: string, parent: string, items: JQuery, open = false): JQuery {
-        let id = uuidv4();
+        const id = `accordion-item-${++accordionItemId}`;
         return ui.div("accordion-item", [
            $("<h2>", { class: "accordion-header" }).append(
               $("<button>", { class: "accordion-button  user-select-none", type: "button" })

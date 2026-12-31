@@ -27,7 +27,7 @@ export class AdvancedTrackCalculations {
     */
    private getJointCurveBaseSize(track: Track, side: "start" | "end", nextTrack: Track): number {
       const a = track.vector, b = nextTrack.vector;
-      if (a.x * b.y === a.y * b.x) return 0;
+      if (geometry.crossProduct(a, b) === 0) return 0;
 
       const location = side === "start" ? track.start : track.end;
       const trackOutward = side === "start" ? track.unit : track.unit.invert();
@@ -176,20 +176,12 @@ export class AdvancedTrackCalculations {
       const curvePoints = [straightEnd];
       const curveSteps = 32;
       for (let i = 1; i <= curveSteps; i++) {
-         const t = i / curveSteps;
-         const oneMinusT = 1 - t;
-         curvePoints.push({
-            x: oneMinusT * oneMinusT * straightEnd.x + 2 * oneMinusT * t * curveControl.x + t * t * curveEnd.x,
-            y: oneMinusT * oneMinusT * straightEnd.y + 2 * oneMinusT * t * curveControl.y + t * t * curveEnd.y,
-         });
+         curvePoints.push(geometry.getPointOnCurve(i / curveSteps, straightEnd, curveControl, curveEnd));
       }
 
       let curveLength = 0;
       for (let i = 1; i < curvePoints.length; i++) {
-         curveLength += Math.hypot(
-            curvePoints[i].x - curvePoints[i - 1].x,
-            curvePoints[i].y - curvePoints[i - 1].y
-         );
+         curveLength += geometry.unroundedDistance(curvePoints[i], curvePoints[i - 1]);
       }
 
       let remaining = (straightLength + curveLength) / 2;

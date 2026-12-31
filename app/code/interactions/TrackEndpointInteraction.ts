@@ -27,7 +27,7 @@ export class TrackEndpointInteraction implements PointerInteraction {
       const moved = this.endpoint === "start" ? this.track.start : this.track.end;
       if (geometry.distance(local, gridSnap) <= CONFIG.SNAP_TO_GRID && !gridSnap.equals(moved)) {
          const [start, end] = this.endpoint === "start" ? [gridSnap, this.track.end] : [this.track.start, gridSnap];
-         if (start.x < end.x || (start.x === end.x && start.y < end.y)) {
+         if (geometry.isBefore(start, end)) {
             const node = this.endpoint === "start" ? this.track.nodeA : this.track.nodeB;
             if (e.shiftKey) railNetwork.moveNode(node, gridSnap);
             else railNetwork.detachEdgeEnd(this.track, this.endpoint, gridSnap);

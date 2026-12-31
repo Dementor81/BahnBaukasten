@@ -101,10 +101,7 @@ export class Track {
    }
 
    get vector(): { x: number; y: number } {
-      if (!this.#_vector) {
-         this.#_vector = { x: this.end.x - this.start.x, y: this.end.y - this.start.y };
-      }
-      return this.#_vector;
+      return this.#_vector ??= this.end.sub(this.start);
    }
 
    get rad(): number {
@@ -113,7 +110,7 @@ export class Track {
    }
 
    get deg(): number {
-      if (!this.#_deg) this.#_deg = this.rad * (180 / Math.PI);
+      if (!this.#_deg) this.#_deg = geometry.radToDeg(this.rad);
       return this.#_deg;
    }
 
@@ -166,7 +163,7 @@ export class Track {
 
    getPointFromKm(km: number): Point {
       if (km < 0 || km > this.length) throw new Error("Km exceeds track length");
-      return geometry.add(this.start, geometry.multiply(this.unit, km));
+      return this.start.add(geometry.multiply(this.unit, km));
    }
 
    getKmfromPoint(p: Point): number {

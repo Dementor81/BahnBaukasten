@@ -3,7 +3,7 @@
 import { ArrayUtils } from "./utils.ts";
 import { geometry, Point } from "./tools.ts";
 import { CONFIG } from "./config.ts";
-import { Node, parseSelected, pointKey, nodeIsBefore, type NodeSelected } from "./node.ts";
+import { Node, parseSelected, pointKey, type NodeSelected } from "./node.ts";
 import { Track } from "./track.ts";
 import { Switch } from "./switch.ts";
 import { Signal } from "./signal.ts";
@@ -107,7 +107,7 @@ export class RailNetwork {
 
    addEdge(a: Node, b: Node): Track | null {
       if (a === b) return null;
-      if (!nodeIsBefore(a, b)) [a, b] = [b, a];
+      if (!geometry.isBefore(a, b)) [a, b] = [b, a];
       const existing = this.edgeBetween(a, b);
       if (existing) return existing;
       const track = new Track(a, b, this.#nextTrackId++);
@@ -124,12 +124,7 @@ export class RailNetwork {
    addPath(points: Point[]): Track[] | undefined {
       if (points == null || points.length <= 1) return;
       points = collapseCollinear(points);
-      if (
-         points[0].x > points[points.length - 1].x ||
-         (points[0].x == points[points.length - 1].x && points[0].y > points[points.length - 1].y)
-      ) {
-         points.reverse();
-      }
+      if (geometry.isBefore(ArrayUtils.last(points), points[0])) points.reverse();
       const created: Track[] = [];
       for (let i = 0; i < points.length - 1; i++) {
          created.push(...this.#addSegment(points[i], points[i + 1]));
@@ -383,7 +378,7 @@ export class RailNetwork {
       if (v1x * v2y !== v1y * v2x) return false;
       if (v1x * v2x + v1y * v2y >= 0) return false;
 
-      const early = nodeIsBefore(o1, o2) ? o1 : o2;
+      const early = geometry.isBefore(o1, o2) ? o1 : o2;
       const keep = e1.otherNode(node) === early ? e1 : e2;
       const drop = keep === e1 ? e2 : e1;
       this.#ensureOrder(keep);
@@ -461,7 +456,7 @@ export class RailNetwork {
    }
 
    #ensureOrder(track: Track): void {
-      if (nodeIsBefore(track.nodeA, track.nodeB)) return;
+      if (geometry.isBefore(track.nodeA, track.nodeB)) return;
       const length = track.length;
       const a = track.nodeA;
       track.nodeA = track.nodeB;

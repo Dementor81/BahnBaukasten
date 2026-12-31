@@ -22,55 +22,12 @@ export interface ILine {
 // Utility Functions
 // ============================================================================
 
-export function findFieldNameForObject(container: Record<string, any>, ref: any): string | null {
-   for (let key of Object.keys(container)) {
-      if (container[key] === ref) {
-         return key;
-      }
-   }
-   return null;
+export function findFieldNameForObject(container: Record<string, unknown>, ref: unknown): string | null {
+   return Object.keys(container).find(key => container[key] === ref) ?? null;
 }
 
 export function swap<T>(current: T, value1: T, value2: T): T {
    return current === value1 ? value2 : value1;
-}
-
-export function clone<T>(obj: T): T {
-   // Handle the 3 simple types, and null or undefined
-   if (null == obj || "object" != typeof obj) return obj;
-
-   // Handle Date
-   if (obj instanceof Date) {
-      const copy = new Date();
-      copy.setTime(obj.getTime());
-      return copy as any;
-   }
-
-   // Handle Array
-   if (obj instanceof Array) {
-      const copy: any[] = [];
-      for (let i = 0, len = obj.length; i < len; i++) {
-         copy[i] = clone(obj[i]);
-      }
-      return copy as any;
-   }
-
-   // Handle Object
-   if (obj instanceof Object) {
-      const copy: Record<string, any> = {};
-      for (const attr in obj) {
-         if (obj.hasOwnProperty(attr)) copy[attr] = clone((obj as any)[attr]);
-      }
-      return copy as any;
-   }
-
-   throw new Error("Unable to copy obj! Its type isn't supported.");
-}
-
-export function uuidv4(): string {
-   return (([1e7] as any) + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c: any) =>
-      (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
-   );
 }
 
 export function getCDataValue(element: Element): string | null {
@@ -86,68 +43,56 @@ export function getCDataValue(element: Element): string | null {
 export const geometry = {
    PRECISION: 3,
 
+   isBefore(a: IPoint, b: IPoint): boolean {
+      return a.x < b.x || (a.x === b.x && a.y < b.y);
+   },
+
    distance(p1: IPoint, p2: IPoint): number {
-      return NumberUtils.round(Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2)), this.PRECISION);
+      return this.length(this.sub(p1, p2));
    },
 
    length(v: IPoint): number {
-      return NumberUtils.round(Math.sqrt(Math.pow(v.x, 2) + Math.pow(v.y, 2)), this.PRECISION);
+      return NumberUtils.round(Math.sqrt(v.x * v.x + v.y * v.y), this.PRECISION);
+   },
+
+   unroundedDistance(a: IPoint, b: IPoint): number {
+      return Math.hypot(a.x - b.x, a.y - b.y);
    },
 
    slope(p1: IPoint, p2: IPoint): number {
       return (p1.y - p2.y) / (p1.x - p2.x);
    },
 
-   /**
-    * Converts degrees to radians.
-    * @param deg Value in degrees.
-    * @returns Value in radians.
-    */
    degToRad(deg: number): number {
-      return deg * (Math.PI / 180);
+      return deg * Math.PI / 180;
+   },
+
+   radToDeg(rad: number): number {
+      return rad * (180 / Math.PI);
+   },
+
+   crossProduct(a: IPoint, b: IPoint): number {
+      return a.x * b.y - a.y * b.x;
    },
 
    getIntersectionPoint(line1: ILine, line2: ILine): Point | null {
-      const denominator =
-         (line2.end.y - line2.start.y) * (line1.end.x - line1.start.x) -
-         (line2.end.x - line2.start.x) * (line1.end.y - line1.start.y);
+      const a = this.sub(line1.end, line1.start);
+      const b = this.sub(line2.end, line2.start);
+      const denominator = this.crossProduct(a, b);
+      if (denominator === 0) return null;
 
-      // If the denominator is 0, the lines are parallel and don't intersect
-      if (denominator === 0) {
-         return null;
-      }
-
-      const ua =
-         ((line2.end.x - line2.start.x) * (line1.start.y - line2.start.y) -
-            (line2.end.y - line2.start.y) * (line1.start.x - line2.start.x)) /
-         denominator;
-      const ub =
-         ((line1.end.x - line1.start.x) * (line1.start.y - line2.start.y) -
-            (line1.end.y - line1.start.y) * (line1.start.x - line2.start.x)) /
-         denominator;
-
-      // If ua or ub is less than 0 or greater than 1, the intersection point is outside of the segments
-      if (ua < 0 || ua > 1 || ub < 0 || ub > 1) {
-         return null;
-      }
-
-      // Calculate the intersection point
-      const intersectionX = line1.start.x + ua * (line1.end.x - line1.start.x);
-      const intersectionY = line1.start.y + ua * (line1.end.y - line1.start.y);
-
-      return new Point(intersectionX, intersectionY);
+      const offset = this.sub(line2.start, line1.start);
+      const t = this.crossProduct(offset, b) / denominator;
+      const u = this.crossProduct(offset, a) / denominator;
+      if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+      return new Point(line1.start.x + t * a.x, line1.start.y + t * a.y);
    },
 
-   /**
-    * Returns the intersection point of 2 lines, regardless of their length
-    */
+   /** Intersection of infinite lines given their origins and directions. */
    getIntersectionPointX(p1: IPoint, d1: IPoint, p2: IPoint, d2: IPoint): Point | null {
-      // Solve for t and s using the equations:
-      const denominator = d1.x * d2.y - d1.y * d2.x;
-      if (denominator === 0) return null; // Vectors are parallel or collinear
-      // Compute parameters t and s
-      const t = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / denominator;
-      // Compute the intersection point using either vector
+      const denominator = this.crossProduct(d1, d2);
+      if (denominator === 0) return null;
+      const t = this.crossProduct(this.sub(p2, p1), d2) / denominator;
       return new Point(p1.x + t * d1.x, p1.y + t * d1.y);
    },
 
@@ -165,107 +110,34 @@ export const geometry = {
       return t >= 0 && t <= 1;
    },
 
-   areSegmentsOverlapping2D(p1: IPoint, p2: IPoint, p3: IPoint, p4: IPoint): boolean {
-      if (p1.x === p3.x && p1.y === p3.y && p2.x === p4.x && p2.y === p4.y) return true;
-
-      if ((p2.x === p3.x && p2.y === p3.y) || (p1.x === p4.x && p1.y === p4.y)) return false;
-
-      // Check if the segments are parallel
-      const slopeCheck = (p2.y - p1.y) * (p4.x - p3.x) === (p4.y - p3.y) * (p2.x - p1.x);
-
-      // Check if they lie on the same line
-      const colinearCheck = (p3.y - p1.y) * (p2.x - p1.x) === (p3.x - p1.x) * (p2.y - p1.y);
-
-      if (!slopeCheck || !colinearCheck) {
-         return false; // Not parallel or not colinear
-      }
-
-      // Check for overlap in projections (dominant axis)
-      const overlapX = Math.max(p1.x, p2.x) >= Math.min(p3.x, p4.x) && Math.max(p3.x, p4.x) >= Math.min(p1.x, p2.x);
-      const overlapY = Math.max(p1.y, p2.y) >= Math.min(p3.y, p4.y) && Math.max(p3.y, p4.y) >= Math.min(p1.y, p2.y);
-
-      return overlapX && overlapY;
-   },
-
    /**
     * Returns true if 2 line segments intersect each other
     */
    doLineSegmentsIntersect(p1: IPoint, q1: IPoint, p2: IPoint, q2: IPoint): boolean {
-      const orientation = (p: IPoint, q: IPoint, r: IPoint): number => {
-         const val = (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
-         return val === 0 ? 0 : val > 0 ? 1 : 2;
-      };
+      const orientation = (p: IPoint, q: IPoint, r: IPoint) =>
+         Math.sign(this.crossProduct(this.sub(q, p), this.sub(r, q)));
 
-      const onSegment = (p: IPoint, q: IPoint, r: IPoint): boolean => {
-         return q.x <= Math.max(p.x, r.x) && q.x >= Math.min(p.x, r.x) &&
-            q.y <= Math.max(p.y, r.y) && q.y >= Math.min(p.y, r.y);
-      };
+      const a = orientation(p1, q1, p2);
+      const b = orientation(p1, q1, q2);
+      const c = orientation(p2, q2, p1);
+      const d = orientation(p2, q2, q1);
+      if (a !== b && c !== d) return true;
 
-      const o1 = orientation(p1, q1, p2);
-      const o2 = orientation(p1, q1, q2);
-      const o3 = orientation(p2, q2, p1);
-      const o4 = orientation(p2, q2, q1);
-
-      if (o1 !== o2 && o3 !== o4) {
-         return true; // Segments intersect
-      }
-
-      if (o1 === 0 && onSegment(p1, p2, q1)) return true;
-      if (o2 === 0 && onSegment(p1, q2, q1)) return true;
-      if (o3 === 0 && onSegment(p2, p1, q2)) return true;
-      if (o4 === 0 && onSegment(p2, q1, q2)) return true;
-
-      return false; // No intersection
+      // Collinear segments also intersect when their bounds touch or overlap.
+      const inBounds = (p: IPoint, start: IPoint, end: IPoint) =>
+         NumberUtils.between(p.x, start.x, end.x) && NumberUtils.between(p.y, start.y, end.y);
+      return (a === 0 && inBounds(p2, p1, q1)) || (b === 0 && inBounds(q2, p1, q1)) ||
+         (c === 0 && inBounds(p1, p2, q2)) || (d === 0 && inBounds(q1, p2, q2));
    },
 
    nearestPointOnLine(start: IPoint, end: IPoint, point: IPoint): Point {
-      const lineDeltaX = end.x - start.x;
-      const lineDeltaY = end.y - start.y;
+      const delta = this.sub(end, start);
+      const lengthSquared = this.dotProduct(delta, delta);
+      if (lengthSquared === 0) return Point.fromPoint(start);
 
-      // Handle degenerate case where start and end are the same point
-      if (lineDeltaX === 0 && lineDeltaY === 0) {
-         return new Point(start.x, start.y);
-      }
-
-      // Find the closest point on the line to the point
-      // We can avoid the sqrt in lineLength by using squared values
-      const lengthSquared = lineDeltaX * lineDeltaX + lineDeltaY * lineDeltaY;
-      let u = ((point.x - start.x) * lineDeltaX + (point.y - start.y) * lineDeltaY) / lengthSquared;
-
-      // Clamp u to the range [0, 1]
-      u = Math.max(0, Math.min(1, u));
-
-      // Calculate the closest point on the line segment
-      return new Point(
-         start.x + u * lineDeltaX,
-         start.y + u * lineDeltaY
-      );
-   },
-
-   /**
-    * Returns the distance between a point and a line segment
-    */
-   pointToSegmentDistance(point: IPoint, start: IPoint, end: IPoint): number {
-      const dx = end.x - start.x;
-      const dy = end.y - start.y;
-
-      // Handle degenerate case where start and end are the same point
-      if (dx === 0 && dy === 0) {
-         return Math.hypot(point.x - start.x, point.y - start.y);
-      }
-
-      // Compute the projection of the point onto the line defined by start and end
-      const t = ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy);
-
-      // Clamp t to the range [0,1] to restrict to the segment
-      const tClamped = Math.max(0, Math.min(1, t));
-
-      // Find the closest point on the segment
-      const closestX = start.x + tClamped * dx;
-      const closestY = start.y + tClamped * dy;
-
-      // Return the Euclidean distance
-      return Math.hypot(point.x - closestX, point.y - closestY);
+      const projection = this.dotProduct(this.sub(point, start), delta) / lengthSquared;
+      const t = Math.max(0, Math.min(1, projection));
+      return new Point(start.x + t * delta.x, start.y + t * delta.y);
    },
 
    /**
@@ -302,12 +174,10 @@ export const geometry = {
    },
 
    calculateAngle(reference: IPoint, point1: IPoint, point2: IPoint): number {
-      const v1 = { x: point1.x - reference.x, y: point1.y - reference.y };
-      const v2 = { x: point2.x - reference.x, y: point2.y - reference.y };
-      return this.angleBetweenRad(v1, v2) * (180 / Math.PI);
+      return this.radToDeg(this.angleBetweenRad(this.sub(point1, reference), this.sub(point2, reference)));
    },
 
-   /** Acute angle between two vectors, in radians (0 to π). */
+   /** Angle between two vectors, in radians (0 to π). */
    angleBetweenRad(v1: IPoint, v2: IPoint): number {
       const mag1 = this.length(v1);
       const mag2 = this.length(v2);
@@ -316,26 +186,12 @@ export const geometry = {
       return Math.acos(cos);
    },
 
-   /**
-    * Inverts a given vector by negating both x and y components
-    */
-   invert(v: IPoint): Point {
-      return new Point(-v.x, -v.y);
-   },
-
    dotProduct(v1: IPoint, v2: IPoint): number {
       return v1.x * v2.x + v1.y * v2.y;
    },
 
-   /**
- * Get the Y coordinate of a bezier curve at a given X coordinate.
- * @param x - The X coordinate to get the Y coordinate for.
- * @param p0 - The start point of the curve.
- * @param p1 - The first control point of the curve.
- * @param p2 - The end point of the curve.
- * @returns The Y coordinate of the curve at the given X coordinate. returns null if the X coordinate is out of the curve.
- */
-   getBezierYAtX(x: number, p0: Point, p1: Point, p2: Point): number | null {
+   /** Y on a quadratic Bézier curve, or null outside its x range. */
+   getBezierYAtX(x: number, p0: IPoint, p1: IPoint, p2: IPoint): number | null {
       const A = p0.x - 2 * p1.x + p2.x;
       const B = 2 * (p1.x - p0.x);
       const C = p0.x - x;
@@ -356,36 +212,18 @@ export const geometry = {
       const t = (t1 >= 0 && t1 <= 1) ? t1 : ((t2 >= 0 && t2 <= 1) ? t2 : null);
       if (t === null) return null; // Track has ended or hasn't started yet
 
-      return (1 - t) * (1 - t) * p0.y + 2 * (1 - t) * t * p1.y + t * t * p2.y;
+      return this.getPointOnCurve(t, p0, p1, p2).y;
    },
 
-   /**
-    * Get the Y coordinate of a linear line at a given X position.
-    * @param x - The X coordinate to get the Y coordinate for.
-    * @param p0 - The start point of the line.
-    * @param p1 - The end point of the line.
-    * @returns The Y coordinate of the line at the given X coordinate. returns null if the X coordinate is out of the line.
-    */
-   getLinearYAtX(x: number, p0: Point, p1: Point): number | null {
-
-      const minX = Math.min(p0.x, p1.x);
-      const maxX = Math.max(p0.x, p1.x);
-
-      if (x < minX || x > maxX) return null;
+   getLinearYAtX(x: number, p0: IPoint, p1: IPoint): number | null {
+      if (!NumberUtils.between(x, p0.x, p1.x)) return null;
       if (Math.abs(p1.x - p0.x) < 0.0001) return null;
       const t = (x - p0.x) / (p1.x - p0.x);
       return p0.y + t * (p1.y - p0.y);
    },
 
-   /**
-    * Get a point on a cubic bezier curve at a given t value.
-    * @param t - The t value to get the point for, between 0 and 1.
-    * @param p0 - The start point of the curve.
-    * @param cp - The control point of the curve.
-    * @param p1 - The end point of the curve.
-    * @returns The point on the curve at the given t value.
-    */
-   getPointOnCurve(t: number, p0: any, cp: any, p1: any) {
+   /** Point on a quadratic Bézier curve at t in [0, 1]. */
+   getPointOnCurve(t: number, p0: IPoint, cp: IPoint, p1: IPoint): Point {
       const oneMinusT = 1 - t;
       const tSquared = t * t;
       const oneMinusTSquared = oneMinusT * oneMinusT;
@@ -397,19 +235,11 @@ export const geometry = {
       );
    },
 
-   /**
-    * Get the degree of the tangent of a cubic bezier curve at a given t value.
-    * @param t - The t value to get the tangent for, between 0 and 1.
-    * @param p0 - The start point of the curve.
-    * @param cp - The control point of the curve.
-    * @param p1 - The end point of the curve.
-    * @returns The degree of the tangent at the given t value.
-    */
-   getDegreeOfTangentOnCurve(t: number, p0: any, cp: any, p1: any) {
+   getDegreeOfTangentOnCurve(t: number, p0: IPoint, cp: IPoint, p1: IPoint): number {
       const mt = 1 - t;
       const dx = 2 * (mt * (cp.x - p0.x) + t * (p1.x - cp.x));
       const dy = 2 * (mt * (cp.y - p0.y) + t * (p1.y - cp.y));
-      return Math.atan2(dy, dx) * (180 / Math.PI);
+      return this.radToDeg(Math.atan2(dy, dx));
    }
 };
 
@@ -418,17 +248,7 @@ export const geometry = {
 // ============================================================================
 
 export class V2 implements IPoint {
-   static fromV2(v: IPoint): V2 {
-      return new V2(v);
-   }
-
-   #_length: number | null = null;
-   _p: IPoint;
-
-   get length(): number {
-      if (this.#_length == null) this.#_length = geometry.length(this);
-      return this.#_length;
-   }
+   private readonly _p: IPoint;
 
    get x(): number {
       return this._p.x;
@@ -454,12 +274,8 @@ export class V2 implements IPoint {
       return new V2(geometry.multiply(this, s));
    }
 
-   unit(): V2 {
-      return new V2(geometry.unit(this));
-   }
-
    invert(): V2 {
-      return new V2(geometry.invert(this));
+      return new V2({ x: -this.x, y: -this.y });
    }
 
    dot(v: IPoint): number {
@@ -481,11 +297,11 @@ export class Point implements IPoint {
    }
 
    add(v: IPoint): Point {
-      return new Point(this.x + v.x, this.y + v.y);
+      return geometry.add(this, v);
    }
 
    sub(v: IPoint): Point {
-      return new Point(this.x - v.x, this.y - v.y);
+      return geometry.sub(this, v);
    }
 
    equals(p: IPoint): boolean {

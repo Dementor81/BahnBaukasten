@@ -394,15 +394,15 @@ export class EventManager {
       let best: any = null;
       let bestDistance = COMPUTED.GRID_SIZE_2;
       for (const track of Track.allTracks) {
-         const distance = geometry.pointToSegmentDistance(testPoint, track.start, track.end);
-         if (distance > bestDistance || (distance === bestDistance && best && track.id >= best.track.id)) continue;
          const point = geometry.nearestPointOnLine(track.start, track.end, testPoint);
+         const distance = geometry.unroundedDistance(testPoint, point);
+         if (distance > bestDistance || (distance === bestDistance && best && track.id >= best.track.id)) continue;
          const perp = geometry.perpendicular(track.unit);
          best = {
             track,
             point,
             km: geometry.distance(track.start, point),
-            above: geometry.dotProduct({ x: testPoint.x - point.x, y: testPoint.y - point.y }, perp) < 0,
+            above: perp.dot(geometry.sub(testPoint, point)) < 0,
          };
       }
       return best ?? undefined;

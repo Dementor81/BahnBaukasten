@@ -46,7 +46,3 @@ export function parseSelected(raw: Record<string, number> | NodeSelected | undef
    for (const [key, value] of Object.entries(raw)) selected[Number(key)] = Number(value);
    return selected;
 }
-
-export function nodeIsBefore(a: Node, b: Node): boolean {
-   return a.x < b.x || (a.x === b.x && a.y < b.y);
-}

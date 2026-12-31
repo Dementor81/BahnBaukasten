@@ -120,7 +120,8 @@ export class RailwayCrossing {
       let nearestDistance = Number.POSITIVE_INFINITY;
 
       Track.allTracks.forEach((track) => {
-         const distance = geometry.pointToSegmentDistance(point, track.start, track.end);
+         const projected = geometry.nearestPointOnLine(track.start, track.end, point);
+         const distance = geometry.unroundedDistance(point, projected);
          if (distance <= CONFIG.GRID_SIZE / 2 && distance < nearestDistance) {
             nearestTrack = track;
             nearestDistance = distance;
@@ -142,10 +143,7 @@ export class RailwayCrossing {
       Track.allTracks.forEach((track) => {
          if (!RailwayCrossing.areTracksParallel(anchorTrack, track)) return;
 
-         const point = geometry.getIntersectionPoint(
-            { start: track.start, end: track.end },
-            streetLine
-         );
+         const point = geometry.getIntersectionPoint(track, streetLine);
          if (!point) return;
 
          // The intersection point lies on the segment, so derive km directly; the exact
@@ -376,7 +374,7 @@ export class RailwayCrossing {
                minStop + streetOffset,
                -stopLaneEdge - trackOffset
             ),
-            rotation: Math.atan2(minStopFacing.y, minStopFacing.x) * (180 / Math.PI) + rotationOffset,
+            rotation: geometry.radToDeg(Math.atan2(minStopFacing.y, minStopFacing.x)) + rotationOffset,
             scale: 1,
          },
          {
@@ -386,7 +384,7 @@ export class RailwayCrossing {
                maxStop - streetOffset,
                stopLaneEdge + trackOffset
             ),
-            rotation: Math.atan2(maxStopFacing.y, maxStopFacing.x) * (180 / Math.PI) + rotationOffset,
+            rotation: geometry.radToDeg(Math.atan2(maxStopFacing.y, maxStopFacing.x)) + rotationOffset,
             scale: 1,
          },
       ];
@@ -483,7 +481,7 @@ export class RailwayCrossing {
          .filter((entry) => entry.track != null)
          .map((entry) => {
             const point = entry.track!.getPointFromKm(entry.km);
-            return (point.x - this.center.x) * streetUnit.x + (point.y - this.center.y) * streetUnit.y;
+            return geometry.dotProduct(point.sub(this.center), streetUnit);
          });
    }
 

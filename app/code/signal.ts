@@ -2,7 +2,7 @@
 
 // ES6 Module imports
 import { ArrayUtils } from './utils.ts';
-import { clone, findFieldNameForObject } from './tools.ts';
+import { findFieldNameForObject } from './tools.ts';
 import { DIRECTION } from './config.ts';
 import { Application } from './application.ts';
 import { SignalRenderer } from './rendering/signalRenderer.ts';
@@ -68,7 +68,7 @@ export class Signal {
 
    static duplicate(source: Signal): Signal {
       const copy = new Signal(source._template!);
-      copy._signalStellung = clone(source._signalStellung);
+      copy._signalStellung = structuredClone(source._signalStellung);
       // Constructor applied the template's initial aspects and queued their animations.
       copy._aspectAnimations.clear();
       return copy;
