@@ -20,6 +20,7 @@ export const CONFIG = {
     // Grid and layout settings
     GRID_SIZE: 50,
     SNAP_TO_GRID: 5,
+    TOUCH_SNAP_TO_GRID: 10,
     GRID_STROKE_STYLE: 0.25,
     
     // Zoom and scaling

@@ -34,14 +34,15 @@ export class TrackBuildInteraction extends ElementInteraction {
       rm.containers.overlay.addChild(this.#lineShape);
    }
 
-   #endpoint(local: Point): Point | null {
+   #endpoint(local: Point, event: FederatedPointerEvent): Point | null {
+      const tolerance = event.pointerType === "touch" ? CONFIG.TOUCH_SNAP_TO_GRID : CONFIG.SNAP_TO_GRID;
       const snapped = Track.snapToGrid(local);
-      if (snapped.equals(this.#origin) || geometry.distance(local, snapped) > CONFIG.SNAP_TO_GRID) return null;
+      if (snapped.equals(this.#origin) || geometry.distance(local, snapped) > tolerance) return null;
       return snapped;
    }
 
-   protected override onDrag(local: Point): void {
-      const endpoint = this.#endpoint(local);
+   protected override onDrag(local: Point, event: FederatedPointerEvent): void {
+      const endpoint = this.#endpoint(local, event);
       const target = endpoint ?? local;
       this.#lineShape?.clear()
          .moveTo(this.#origin.x, this.#origin.y)
@@ -54,9 +55,9 @@ export class TrackBuildInteraction extends ElementInteraction {
          });
    }
 
-   protected override onDragEnd(local: Point): void {
+   protected override onDragEnd(local: Point, event: FederatedPointerEvent): void {
       const rm = Application.getInstance().renderingManager!;
-      const endpoint = this.#endpoint(local);
+      const endpoint = this.#endpoint(local, event);
       if (endpoint) {
          railNetwork.addPath([this.#origin, endpoint]);
          rm.renderer.reDrawEverything(true);
