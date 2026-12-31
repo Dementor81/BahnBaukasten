@@ -141,18 +141,15 @@ with all existing horizontal layouts remaining behavior- and pixel-identical.
    `next.length − overshoot` respectively. Repeat for a move spanning several edges.
    An exact endpoint landing is valid. The next positive distance in the current
    direction crosses the joint. Keep the 64-transition bound for a single move.
-2. **Track the direction and occupied route of the consist.** Orient the route from the
-   first car toward the last, as the current positive km order does on a newly placed
-   train. Store the local sign with each edge occurrence in the occupied span. A route
-   may use an edge more than once. Following the route through a switch already under
-   the train uses the occupied leg sequence. Extend the route at the leading end of
-   the move using the switch's current selection. Trim route history as the train
-   clears it.
-3. **Plan one translation for every car.** Preserve car order and the coupling
-   distances (half the two car lengths plus `CAR_SPACING`). Compute all track/km
-   positions and the updated route before committing anything. A dead end, invalid
-   route, or exhausted step budget leaves all cars and the route where they were.
-   `movementPossible` should use the same nonmutating planner.
+2. **Move each car independently.** Use the car's track, km and local orientation
+   from the first car toward the last. Advance each car by the same signed layout
+   distance through the current switch settings. Keep no route history.
+3. **Check couplings before committing.** For each neighbouring pair, verify the
+   orientation and distance along connected rails (half both car lengths plus
+   `CAR_SPACING`). A turnout may change while cars straddle it. Allow a move until
+   it would break a coupling, then reject that step for the whole train. Reversing
+   or correcting the switch may allow movement. Use the same nonmutating planner
+   for `movementPossible`. A dead end or exhausted step budget moves no car.
 4. **Use the grabbed car for projection.** In `TrainInteraction.onDrag`, project the
    change in viewport-local pointer position onto that car's oriented track tangent.
    Feed the resulting signed layout distance to the consist planner. Use the previous
@@ -163,15 +160,11 @@ with all existing horizontal layouts remaining behavior- and pixel-identical.
    along that route. The choice carries across same-end joints and survives stopping
    and restarting within the session. A same-end crossing changes the next edge's
    local km sign while preserving the train's travel direction.
-6. **Initialize and rebuild route state.** On a single placed edge, initialize from
-   existing car order and positions, with positive canonical km as the default. On
-   load, undo, or a track edit that invalidates a cached route, join consecutive car
-   positions in coupling order. For neighbors on different edges, constrain route
-   recovery to the gap between the cars and use their positions to identify the
-   occupied leg at each intervening junction. If the route is ambiguous or invalid,
-   leave the train parked and report that movement cannot continue. Coupling and
-   uncoupling update the affected spans, with spacing normalized on the next
-   successful move. Keep direction and route state in memory.
+6. **Infer orientation from neighbouring cars.** On the same edge use km order.
+   Across edges, check possible connections within the coupling gap independently
+   of current switch settings. Require a unique match. This also handles load,
+   undo and track edits without saving routes. Normalize newly coupled cars on the
+   same edge on the next successful move.
 
 ### 4.5 Signal traversal and propagation
 
@@ -257,7 +250,7 @@ same viewport and zoom in both renderers before implementation. Use
 | Switches | Use junction `(0,0)` and spine ends `(0,-300)` and `(0,300)`. Add each of `(±300,±300)` as a single turnout branch, then use opposite diagonal ends for each DKW mirror. Build each DKW again in reverse leg order. Confirm identical leg roles, finite and correctly mirrored render geometry, and the expected toggle above and below. Verify each selected track pair in both directions. Start from a fresh spine and add a perpendicular horizontal leg, then its opposite, to form a T and crossing. Straight routes pass, perpendicular turns stop, and neither offers DKW controls. |
 | Placement | Add, move, copy, and flip signals on both sides of a vertical and a diagonal. Test near an endpoint and between two eligible tracks, including an exact tie. Confirm the preview and committed edge, km, side, and facing agree. Drop a train near a junction where multiple tracks are eligible, and verify km belongs to the selected edge. A short-edge drop leaves no partial train. |
 | Train direction | On each same-end joint, test drag and automatic movement in both directions. Compare positions on the crossing tick and subsequent ticks, including a tick that lands exactly on the node. Pause, resume, and reverse after crossing. Drag a wagon while it and the locomotive sit on different edges. Check mouse and touch at two zoom levels. |
-| Consist routing | Move a multi-car train through a selected turnout and approach it from a diverging leg. Toggle the turnout while cars span it, then advance and reverse. The occupied route stays intact until clear, and car order and spacing are preserved. At a dead end, a rejected step moves no car. Run at least two complete laps of the octagon in each direction without a direction reversal or spacing change. |
+| Consist routing | Move a multi-car train through a selected turnout and approach it from a diverging leg. Toggle the turnout while cars span it, then advance and reverse. Reject steps that would split the train. Verify that reversing or restoring the switch allows movement and preserves car order and spacing. At a dead end, a rejected step moves no car. Run at least two complete laps of the octagon in each direction without a direction reversal or spacing change. |
 | Signal routing | Put matching and oppositely facing signals across both same-end joints. For both upstream and downstream, verify the expected recipient, including from the diverging side of a turnout. On the octagon, test a source with no matching recipient, several transparent recipients, and a matching recipient on the portion of the starting edge skipped initially. A pass terminates, visits eligible recipients in order, and never invokes the source as its own partner. |
 | Persistence and edits | Save and reload a vertical layout with a switched DKW, signals, a crossing, and a consist spanning a joint. Check positions, controls, and subsequent train/signal behavior. Split, rejoin, and shift a shared endpoint, then undo and check track IDs, km references, signal order, render geometry, and route recovery. Load a pre-feature save containing a signal on a diagonal track, confirm it loads without error, and note the accepted side behavior. |
 

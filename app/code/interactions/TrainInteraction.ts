@@ -4,6 +4,7 @@ import type { FederatedPointerEvent } from "pixi.js";
 import { Application } from "../application.ts";
 import { EditorCommitter } from "../editorCommitter.ts";
 import { Point } from "../tools.ts";
+import { ui } from "../ui.ts";
 import { Train } from "../train.ts";
 import { PointerInteractionAttachment } from "./attachPointerInteraction.ts";
 import { ElementInteraction } from "./ElementInteraction.ts";
@@ -16,6 +17,7 @@ export class TrainInteraction extends ElementInteraction {
       super(start);
    }
 
+   #reportedInvalidRoute = false;
    #lastPointer: Point | null = null;
 
    protected onTap(_local: Point, e: FederatedPointerEvent): void {
@@ -31,7 +33,11 @@ export class TrainInteraction extends ElementInteraction {
       const rm = Application.getInstance().renderingManager!;
       if (this.#lastPointer && this.train.track) {
          const delta = { x: local.x - this.#lastPointer.x, y: local.y - this.#lastPointer.y };
-         Train.moveTrain(this.train, delta.x, delta.y);
+         Train.moveTrain(this.train, delta.x, delta.y, () => {
+            if (this.#reportedInvalidRoute) return;
+            this.#reportedInvalidRoute = true;
+            ui.showInfoToast("Zug kann nicht bewegt werden. Der Gleisverlauf zwischen den Wagen ist unklar.");
+         });
       }
       this.#lastPointer = Point.fromPoint(local);
       rm.renderer.renderAllTrains();

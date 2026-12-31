@@ -1,7 +1,7 @@
 "use strict";
 
 // ES6 Module imports
-import { ArrayUtils, NumberUtils } from "./utils.ts";
+import { ArrayUtils } from "./utils.ts";
 import { STORAGE } from "./storage.ts";
 import { ui } from "./ui.ts";
 import { Track } from "./track.ts";
@@ -13,11 +13,9 @@ import { CouplingPointInteraction } from "./interactions/CouplingPointInteractio
 import { DecouplingPointInteraction } from "./interactions/DecouplingPointInteraction.ts";
 import { Application } from "./application.ts";
 import { railNetwork } from "./railNetwork.ts";
-import { TrackTraveller, type TrackCursor } from "./TrackTraveller.ts";
+import { TrainRoute, type Movement } from "./TrainRoute.ts";
 
 export class Train {
-   // Local direction from the first car toward the last, independent of drag direction.
-   static #travelSign = new WeakMap<Train, TrackCursor["direction"]>();
    static allTrains: Train[] = [];
    static nextId: number = 0;
    static movingTrains: Set<Train> = new Set(); // To track which trains are currently moving
@@ -196,14 +194,9 @@ export class Train {
       $("#trainMovementControls").toggle(isLocomotive);
 
       if (isLocomotive) {
-         // Initialize movement direction buttons
-         if (!(train as any).movementDirection) {
-            (train as any).movementDirection = 1; // Default to forward
-         }
-
          // Update button states based on current direction
-         $("#btnDirectionForward").toggleClass("active", (train as any).movementDirection > 0);
-         $("#btnDirectionBackward").toggleClass("active", (train as any).movementDirection < 0);
+         $("#btnDirectionForward").toggleClass("active", train.movementDirection > 0);
+         $("#btnDirectionBackward").toggleClass("active", train.movementDirection < 0);
 
          // Update start/stop button based on movement state
          const isMoving = Train.movingTrains.has(train);
@@ -216,7 +209,7 @@ export class Train {
          $("#btnDirectionForward")
             .off()
             .onclick(() => {
-               (train as any).movementDirection = 1;
+               train.movementDirection = 1;
                $("#btnDirectionForward").addClass("active");
                $("#btnDirectionBackward").removeClass("active");
             });
@@ -224,7 +217,7 @@ export class Train {
          $("#btnDirectionBackward")
             .off()
             .onclick(() => {
-               (train as any).movementDirection = -1;
+               train.movementDirection = -1;
                $("#btnDirectionBackward").addClass("active");
                $("#btnDirectionForward").removeClass("active");
             });
@@ -273,48 +266,25 @@ export class Train {
       STORAGE.save();
    }
 
-   static #cursor(car: Train): TrackCursor | null {
-      if (!car.track || car.pos == null) return null;
-      return { track: car.track, km: car.pos, direction: Train.#travelSign.get(car) ?? 1 };
+   static moveTrain(train: Train, dx: number, dy = 0, onInvalidRoute?: () => void): boolean {
+      return Train.#move(train, { dx, dy }, onInvalidRoute);
    }
 
-   /** Project once at the grabbed car, then plan every placement before committing. */
-   static #computeMovePlan(train: Train, movementX: number, movementY: number) {
-      const grabbed = Train.#cursor(train);
-      const first = train.getLocomotive();
-      const start = Train.#cursor(first);
-      if (!grabbed || !start) return null;
-
-      const traveller = new TrackTraveller(railNetwork);
-      const distance = TrackTraveller.project(grabbed, movementX, movementY);
-      let cursor = traveller.advance(start, distance);
-      if (!cursor) return null;
-      const plan = [{ car: first, cursor }];
-      for (let car = first.trainCoupledBack; car; car = car.trainCoupledBack) {
-         if (!car.track || car.pos == null) return null;
-         const previous = plan[plan.length - 1].car;
-         const gap = previous.length / 2 + Train.CAR_SPACING + car.length / 2;
-         cursor = traveller.advance(cursor, gap);
-         if (!cursor) return null;
-         plan.push({ car, cursor });
-      }
-      return plan;
-   }
-
-   static moveTrain(train: Train, movementX: number, movementY = 0): boolean {
+   static #move(train: Train, movement: Movement, onInvalidRoute?: () => void): boolean {
       // Plan first, then commit — the train is never left half-moved.
-      const plan = Train.#computeMovePlan(train, movementX, movementY);
+      const plan = TrainRoute.plan(railNetwork, train, Train.CAR_SPACING, movement);
+      if (plan === null) onInvalidRoute?.();
       if (!plan) return false;
       for (const { car, cursor } of plan) {
          car.track = cursor.track;
          car.pos = cursor.km;
-         Train.#travelSign.set(car, cursor.direction);
+         car.trackDirection = cursor.direction;
       }
       return true;
    }
 
-   static movementPossible(train: Train, movementX: number, movementY = 0): boolean {
-      return Train.#computeMovePlan(train, movementX, movementY) != null;
+   static movementPossible(train: Train, dx: number, dy = 0): boolean {
+      return Boolean(TrainRoute.plan(railNetwork, train, Train.CAR_SPACING, { dx, dy }));
    }
 
    static FromObject(o: any): Train {
@@ -335,6 +305,8 @@ export class Train {
    _id: number = Train.getNextId();
    _track: Track | null = null;
    _pos: number | null = null;
+   trackDirection: 1 | -1 = 1;
+   movementDirection: 1 | -1 = 1;
    _coordinates: Point | null = null;
    _color: string = "#000000";
    _number: string = "";
@@ -401,13 +373,9 @@ export class Train {
    }
 
    coupleBack(train: Train): void {
-      if (train === this) return; // Can't couple to self
-
-      // First uncouple the train from any previous connections
-      if (train.trainCoupledFront) {
-         train.trainCoupledFront.trainCoupledBack = null;
-         train.trainCoupledFront = null;
-      }
+      if (train.getLocomotive() === this.getLocomotive()) return;
+      this.uncouple();
+      train.trainCoupledFront?.uncouple();
 
       this.trainCoupledBack = train;
       train.trainCoupledFront = this;
@@ -578,56 +546,32 @@ export class Train {
       // Clear any existing overlay
       app.renderingManager!.containers.overlay.removeChildren();
 
-      // Get the head and tail of the train
-      let firstCar = train;
-      while (firstCar.trainCoupledFront) {
-         firstCar = firstCar.trainCoupledFront;
-      }
-
+      const firstCar = train.getLocomotive();
       const lastCar = Train.getLastCar(train);
-
-      // Get positions of the train ends
-      const firstCarPos = firstCar.pos!;
-      const lastCarPos = lastCar.pos!;
-      let distance = 0;
       let couplingPointsFound = 0;
 
-      // Check all other trains for possible coupling points
-      Train.allTrains.forEach((otherCar) => {
-         // Skip cars in the same train
-         if (
-            otherCar === firstCar ||
-            otherCar === lastCar ||
-            (otherCar.trainCoupledFront != null && otherCar.trainCoupledBack != null) ||
-            otherCar.track != train.track
-         ) {
-            return;
+      // Compare coordinates only on the two actual coupling tracks. A reversed
+      // edge puts the back of the train at the smaller km.
+      function canJoin(front: Train, back: Train): boolean {
+         if (!front.track || front.track !== back.track || front.pos == null || back.pos == null) return false;
+         const delta = back.pos - front.pos;
+         if (Math.abs(delta) > 80) return false;
+         const direction = delta < 0 ? -1 : 1;
+         if (front.trainCoupledFront && TrainRoute.endDirection(railNetwork, front, Train.CAR_SPACING) !== direction) return false;
+         if (back.trainCoupledBack && TrainRoute.endDirection(railNetwork, back, Train.CAR_SPACING) !== direction) return false;
+         return Boolean(front.trainCoupledFront || back.trainCoupledBack) || delta >= 0;
+      }
+
+      for (const other of Train.allTrains) {
+         if (other === firstCar || other === lastCar) continue;
+         if (!other.trainCoupledBack && canJoin(other, firstCar)) {
+            addCouplingPoint(other, firstCar);
+            couplingPointsFound++;
+         } else if (!other.trainCoupledFront && canJoin(lastCar, other)) {
+            addCouplingPoint(lastCar, other);
+            couplingPointsFound++;
          }
-
-         // Get positions of the other train ends
-         const otherCarPos = otherCar.pos!;
-
-         // Check distance between train ends (front to front)
-         const maxCouplingDistance = 80; // Maximum distance for coupling
-
-         // Check front of our train to back of other train
-         if (otherCar.trainCoupledBack == null) {
-            distance = firstCarPos - otherCarPos;
-            if (NumberUtils.between(distance, 0, maxCouplingDistance)) {
-               addCouplingPoint(otherCar, firstCar);
-               couplingPointsFound++;
-            }
-         }
-
-         // Check back of our train to front of other train
-         if (otherCar.trainCoupledFront == null) {
-            distance = otherCarPos - lastCarPos;
-            if (NumberUtils.between(distance, 0, maxCouplingDistance)) {
-               addCouplingPoint(lastCar, otherCar);
-               couplingPointsFound++;
-            }
-         }
-      });
+      }
 
       // If no coupling points found, show a message
       if (couplingPointsFound === 0) {
@@ -747,13 +691,7 @@ export class Train {
 
       // Move each train in the set of moving trains
       for (const train of Train.movingTrains) {
-         // Calculate movement amount based on direction and speed
-         const movementAmount = (train as any).movementDirection * Train.MOVEMENT_SPEED;
-         const track = train.track;
-
-         // Move the train; it stops if it cannot continue (dead end, etc.)
-         const direction = Train.#travelSign.get(train.getLocomotive()) ?? 1;
-         if (track && Train.moveTrain(train.getLocomotive(), track.unit.x * movementAmount * direction, track.unit.y * movementAmount * direction)) {
+         if (Train.#move(train, train.movementDirection * Train.MOVEMENT_SPEED)) {
             needsUpdate = true;
          } else {
             Train.stopTrain(train);

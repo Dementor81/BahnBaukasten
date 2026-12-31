@@ -6,10 +6,11 @@ import { clone, findFieldNameForObject } from './tools.ts';
 import { DIRECTION } from './config.ts';
 import { Application } from './application.ts';
 import { SignalRenderer } from './rendering/signalRenderer.ts';
-import { SignalTemplate } from './signalTemplate.ts';
+import type { SignalTemplate } from './signalTemplate.ts';
 import { SignalConditionEvaluator } from './signalConditionEvaluator.ts';
 import type { AspectAnimationKind, SequenceState } from './signalDefinition.ts';
 import { railNetwork } from './railNetwork.ts';
+import { TrackTraveller, type TrackCursor } from './TrackTraveller.ts';
 
 
 /**
@@ -131,35 +132,18 @@ export class Signal {
       }
 
       if (this._positioning.track && this._changed && chain) {
-         // 1st we check the dependency of the main signal or a master signal and will inform the advance signals
-         // Attention:we must check both both cases since some signals are main and advance at the same time
-         // master is used for signals like lf6 and lf7, which are independent of the main signal
+         // A combined signal can both inform upstream signals and query downstream ones.
          if (this.check("HPsig||master")) {
-            let stop = false; // stop propagation when the receiving signal handled the dependency.
-            let prevSignal: Signal | null = this;
-            const visited = new Set<Signal>([this]);
-            do {
-               prevSignal = this.search4Signal(prevSignal, DIRECTION.RIGHT_2_LEFT);
-               if (prevSignal && visited.has(prevSignal)) break;
-               if (prevSignal) visited.add(prevSignal);
-               //if we found a signal and it has a checkSignalDependency function
-               if (prevSignal && prevSignal._template!.hasDependencyHandler())
-                  stop = prevSignal._template!.checkSignalDependency(prevSignal, this);
-            } while (!stop && prevSignal);
+            for (const previous of this.#connectedSignals("upstream")) {
+               const template = previous._template!;
+               if (template.hasDependencyHandler() && template.checkSignalDependency(previous, this)) break;
+            }
          }
 
-         //then we check the dependency of our advance signal and will get the information from the main signal
          if (this.check("VRsig||slave") && this._template!.hasDependencyHandler()) {
-            let stop = false;
-            let nextSignal: Signal | null = this;
-            const visited = new Set<Signal>([this]);
-            do {
-               nextSignal = this.search4Signal(nextSignal, DIRECTION.LEFT_2_RIGHT);
-               if (nextSignal && visited.has(nextSignal)) break;
-               if (nextSignal) visited.add(nextSignal);
-               if (nextSignal)
-                  stop = this._template!.checkSignalDependency(this, nextSignal);
-            } while (!stop && nextSignal);
+            for (const next of this.#connectedSignals("downstream")) {
+               if (this._template!.checkSignalDependency(this, next)) break;
+            }
          }
       }
 
@@ -188,41 +172,42 @@ export class Signal {
       SignalRenderer.draw(this, c, force);
    }
 
-   search4Signal(signal: any, dir: number, feature?: any): Signal | null {
-      let track = signal._positioning.track;
-      const downstream = dir === DIRECTION.LEFT_2_RIGHT;
-      let scanDir = signal._positioning.above != signal._positioning.flipped ? -dir : dir;
-      let index = track.signals.indexOf(signal) + scanDir;
+   get #facing(): 1 | -1 {
+      return this._positioning.above !== this._positioning.flipped ? -1 : 1;
+   }
+
+   /** Resume after each candidate, even when a dependency handler passes it through. */
+   *#connectedSignals(scan: "upstream" | "downstream"): Generator<Signal> {
+      const { track, km } = this._positioning;
+      if (!track) return;
+      const traveller = new TrackTraveller(railNetwork);
+      let cursor: TrackCursor | null = { track, km, direction: this.#facing };
+      if (scan === "upstream") cursor = TrackTraveller.reverse(cursor);
+      let index = track.signals.indexOf(this) + cursor.direction;
       const visited = new Set<string>();
 
-      const check = function (pos: any) {
-         return (
-            (Number(signal._positioning.above) + Number(signal._positioning.flipped) + Number(pos.flipped) + Number(pos.above)) %
-               2 ==
-            0
-         );
-      };
+      while (cursor) {
+         // Include the index so a loop can inspect the other half of the starting track.
+         const key = `${cursor.track.id}:${cursor.direction}:${index}`;
+         if (visited.has(key)) return;
+         visited.add(key);
 
-      while (track) {
-         const cursor = `${track.id}:${scanDir}:${index}`;
-         if (visited.has(cursor)) return null;
-         visited.add(cursor);
-         while (index >= 0 && index < track.signals.length) {
-            const nextSignal = track.signals[index];
-            const facing = nextSignal._positioning.above != nextSignal._positioning.flipped ? -1 : 1;
-            if (nextSignal !== signal && nextSignal.check(feature) && check(nextSignal._positioning) &&
-               facing === (downstream ? scanDir : -scanDir)) {
-               return nextSignal;
-            }
-            index += scanDir;
+         const candidate = cursor.track.signals[index];
+         if (candidate) {
+            index += cursor.direction;
+            if (candidate !== this && candidate.#facing === (scan === "downstream" ? cursor.direction : -cursor.direction))
+               yield candidate;
+         } else {
+            cursor = traveller.next(cursor);
+            if (cursor) index = cursor.direction === 1 ? 0 : cursor.track.signals.length - 1;
          }
+      }
+   }
 
-         const node = scanDir === 1 ? track.nodeB : track.nodeA;
-         const next = railNetwork.nextTrack(track, node);
-         if (!next) return null;
-         scanDir = next.nodeA === node ? 1 : -1;
-         track = next;
-         index = scanDir === 1 ? 0 : track.signals.length - 1;
+   search4Signal(signal: Signal, dir: number, feature?: string): Signal | null {
+      const scan = dir === DIRECTION.LEFT_2_RIGHT ? "downstream" : "upstream";
+      for (const candidate of signal.#connectedSignals(scan)) {
+         if (candidate.check(feature)) return candidate;
       }
       return null;
    }

@@ -225,6 +225,17 @@ export class RailNetwork {
       return node.switchView ?? this.nextTrack(track, node);
    }
 
+   /** Possible occupied legs, including ones no longer selected by the switch. */
+   continuations(track: Track, node: Node): Track[] {
+      const sw = node.switchView;
+      if (!sw) {
+         const next = this.nextTrack(track, node);
+         return next ? [next] : [];
+      }
+      if (track === sw.track1 || track === sw.track4) return [sw.track2, sw.track3];
+      return sw.track4 ? [sw.track1, sw.track4] : [sw.track1];
+   }
+
    nextTrack(track: Track, node: Node): Track | null {
       const incident = this.edgesAt(node);
       if (incident.length <= 1) return null;
