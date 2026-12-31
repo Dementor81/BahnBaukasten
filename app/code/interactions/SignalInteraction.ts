@@ -1,6 +1,6 @@
 "use strict";
 
-import type { Container, FederatedPointerEvent } from "pixi.js";
+import { Matrix, type Container, type FederatedPointerEvent } from "pixi.js";
 import type { Signal } from "../signal.ts";
 import { Application } from "../application.ts";
 import { Point } from "../tools.ts";
@@ -22,11 +22,10 @@ export class SignalInteraction extends ElementInteraction {
 
    protected override onDragStart(): void {
       Application.getInstance().renderingManager!.canvas.style.cursor = "move";
-      this.#drag = SignalDrag.fromExistingSignal(
-         this.signal,
-         this.container,
-         new Point(this.start.x - this.container.x, this.start.y - this.container.y)
-      );
+      // The free-drag preview is upright, so undo the track rotation on the grab offset.
+      const offset = this.start.sub(this.container);
+      new Matrix().rotate(-this.container.rotation).apply(offset, offset);
+      this.#drag = SignalDrag.fromExistingSignal(this.signal, this.container, offset);
    }
 
    protected override onDrag(local: Point, e: FederatedPointerEvent): void {
