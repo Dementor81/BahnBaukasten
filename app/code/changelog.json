@@ -1,9 +1,16 @@
 [
+  
   {
-    "version": "0.7",
-    "notes": ["hier waren noch nichts"]
-  },{
     "version": "0.8",
     "notes": ["Bug beim Bau von Gleisen behoben, der zu merkwürdigen Artefakten führte", "Sperrsignal als Formsignal hinzugefügt", "Signale per drag and drop und Strg kopieren"]
+  },
+  {
+    "version": "0.9",
+    "notes": [
+      "Du kannst jetzt senkrechte Gleise bauen und Gleise im rechten Winkel kreuzen.",
+      "Unter „Bezeichnung“ kannst du Gleise  beschriften.",
+      "Der Gleisbau ist jetzt einfacher, Klicken, Ziehen, loslassen wo das Gleis enden soll. Es werden keine Punkte mehr automatisch gesetzt.",
+      "Das Drag and Drop von Signalen wurde verbessert, beim Kopieren bleiben die alten Signale sichtbar."
+    ]
   }
 ]
